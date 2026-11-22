@@ -10,8 +10,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
 
         children = [
           {AshArcadic.Replicant.Pipeline,
-           connection: [hostname: "standby.internal", port: 5432, username: "u",
-                        password: "p", database: "evidence", ssl: true],
+           connection: source_connection_options,
            publication: "evidence_pub",
            sink: MyGraph.ReplicantSink}
         ]

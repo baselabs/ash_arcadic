@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking
+
+- The optional CDC sink requires Replicant `~> 2.0`. Replicant 2 supports PostgreSQL
+  15 through 19 and removes the wal2json decoder. See the [CDC upgrade
+  instructions](documentation/upgrading.md#unreleased).
+
 ## [2.0.0] - 2026-11-29
 
 ### Changed

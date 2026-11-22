@@ -6,6 +6,24 @@ is a compatibility commitment for the documented surface: the `arcade do … end
 error structs, the telemetry event names + metadata allowlist, and the config
 knobs. Breaking changes ship as a new major with an entry here.
 
+## Unreleased
+
+For hosts using the CDC sink:
+
+1. Verify that the PostgreSQL source runs major version 15 through 19. Replicant 2
+   refuses other versions before creating a replication slot.
+2. If the host calls Replicant directly with `decoder: :wal2json`, migrate the slot
+   and checkpoint using the [Replicant migration guide][replicant-wal2json-migration].
+   `AshArcadic.Replicant.Pipeline` uses pgoutput.
+3. Move the host's Replicant dependency requirement to `~> 2.0`. In the host project,
+   update the lock and compile:
+
+   ```console
+   mix deps.update ash_arcadic replicant && mix compile
+   ```
+
+[replicant-wal2json-migration]: https://github.com/baselabs/replicant/blob/baselabs_replicant-v2.0.0/docs/adr/0010-postgresql-server-support.md#wal2json-migration
+
 ## 1.5.x → 2.0.0
 
 Hybrid full-text arms now name a `full_text_index` declaration. To migrate an arm

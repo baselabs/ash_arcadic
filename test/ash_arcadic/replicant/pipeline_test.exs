@@ -94,7 +94,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
       @moduledoc false
       use AshArcadic.ReplicantSink,
         checkpoint_resource: StubCheckpoint,
-        slot_name: "pipe-valid",
+        slot_name: "pipe_valid",
         domains: []
     end
 
@@ -103,7 +103,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
       @moduledoc false
       use AshArcadic.ReplicantSink,
         checkpoint_resource: StubCheckpoint,
-        slot_name: "pipe-dup",
+        slot_name: "pipe_dup",
         domains: [AshArcadic.Test.Replicant.PipeDupDomain]
     end
 
@@ -112,26 +112,20 @@ if Code.ensure_loaded?(Replicant.Sink) do
     defmodule FaultSink do
       @moduledoc false
       def __ash_arcadic_replicant_config__,
-        do: %{domains: [], checkpoint: PipelineTest.StubCheckpoint, slot: "pipe-fault"}
+        do: %{domains: [], checkpoint: PipelineTest.StubCheckpoint, slot: "pipe_fault"}
 
       def checkpoint, do: raise("checkpoint read fault")
     end
 
     @base_opts [
-      connection: [
-        hostname: "standby.invalid",
-        port: 5432,
-        username: "u",
-        password: "p",
-        database: "d"
-      ],
+      connection: [hostname: "standby.invalid"],
       publication: "pub"
     ]
 
     setup do
       on_exit(fn ->
-        :persistent_term.erase({AshArcadic.Replicant.Sink.Impl, "pipe-valid"})
-        :persistent_term.erase({AshArcadic.Replicant.Sink.Impl, "pipe-dup"})
+        :persistent_term.erase({AshArcadic.Replicant.Sink.Impl, "pipe_valid"})
+        :persistent_term.erase({AshArcadic.Replicant.Sink.Impl, "pipe_dup"})
       end)
 
       :ok
@@ -142,7 +136,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
         spec = Pipeline.child_spec(@base_opts ++ [sink: ValidSink])
 
         assert %{
-                 id: {AshArcadic.Replicant.Pipeline, "pipe-valid"},
+                 id: {AshArcadic.Replicant.Pipeline, "pipe_valid"},
                  start: {AshArcadic.Replicant.Pipeline, :start_link, [opts]},
                  type: :supervisor,
                  restart: :temporary
