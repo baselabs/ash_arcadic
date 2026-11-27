@@ -123,6 +123,10 @@ writes (a dynamic property). Declare it first:
 properties, but declare yours anyway — explicit schema-before-index is the
 reliable order.
 
+**Full-text search reports a missing index** — check that the database has a `FULL_TEXT` index
+over the exact ordered property list in `full_text_index`, and that the index is present in the
+tenant database for `:context` resources. `SEARCH_INDEX` looks up `Type[p1,p2]` by that reference.
+
 ## Transactions
 
 **`AshArcadic.Errors.TransactionConflict`** means ArcadeDB rejected a

@@ -1,8 +1,7 @@
 defmodule AshArcadic.Preparations.VectorSearch do
   @moduledoc """
-  Read-action preparation that turns an Ash read into a vector search — **dense** kNN, **sparse**
-  (learned-sparse / BM25-style) kNN, or **hybrid** fusion (dense/sparse/full-text arms). Attach it
-  to a read action whose arguments carry the query data:
+  Read-action preparation for **dense** kNN, **sparse** kNN, **full-text** search,
+  and **hybrid** fusion. Attach it to a read action whose arguments carry the query data:
 
       # dense (default kind)
       read :semantic_search do
@@ -19,40 +18,50 @@ defmodule AshArcadic.Preparations.VectorSearch do
         prepare {AshArcadic.Preparations.VectorSearch, kind: :sparse, index: :sparse_embedding}
       end
 
-      # hybrid — arms name the indexes/properties (developer config); the caller passes the values
+      # full-text — declare full_text_index :document_text, properties: [:title, :body]
+      read :full_text_search do
+        argument :text_query, :string, allow_nil?: false, sensitive?: true
+        argument :k, :integer, allow_nil?: false
+        prepare {AshArcadic.Preparations.VectorSearch, kind: :fulltext, index: :document_text}
+      end
+
+      # hybrid — arms name declared indexes
       read :hybrid_search do
         argument :query_vector, {:array, :float}, allow_nil?: false
         argument :query_tokens, {:array, :integer}, allow_nil?: false
         argument :query_weights, {:array, :float}, allow_nil?: false
-        argument :text_query, :string, allow_nil?: false
+        argument :text_query, :string, allow_nil?: false, sensitive?: true
         argument :k, :integer, allow_nil?: false
         prepare {AshArcadic.Preparations.VectorSearch,
                  kind: :hybrid,
-                 arms: [{:dense, :embedding}, {:sparse, :sparse_embedding}, {:fulltext, :body}],
+                 arms: [
+                   {:dense, :embedding},
+                   {:sparse, :sparse_embedding},
+                   {:fulltext, :document_text}
+                 ],
                  fusion: :rrf}
       end
 
   Options:
 
-    * `:kind` (default `:dense`) — `:dense` | `:sparse` | `:hybrid`.
-    * `:index` (required for `:dense`/`:sparse`, atom) — the declared `vector_index` /
-      `sparse_vector_index` name.
+    * `:kind` (default `:dense`) — `:dense` | `:sparse` | `:fulltext` | `:hybrid`.
+    * `:index` (required for `:dense`/`:sparse`/`:fulltext`, atom) — the name of a
+      declared `vector_index`, `sparse_vector_index`, or `full_text_index`, respectively.
     * `:arms` (required for `:hybrid`) — a list (len ≥ 2) of `{:dense, index}` | `{:sparse, index}`
-      | `{:fulltext, property}`. The full-text arm's `property` is an attribute with a host-created
-      full-text index (there is no full-text DSL declaration — that is a later slice); the caller
-      passes the `:text_query` argument. `:fusion` (`:rrf` default | `:dbsf` | `:linear`),
+      | `{:fulltext, index}`. The full-text arm uses the declared index's ordered properties and
+      the caller's `:text_query` argument. `:fusion` (`:rrf` default | `:dbsf` | `:linear`),
       `:weights`, `:group_by`, `:group_size` ride the fused output. A single `:k` argument bounds
       every arm and the fused result.
     * `:allow_global?` (default `false`) — permit a cross-tenant search when no tenant is resolved.
       The Ash action must ALSO permit the no-tenant read (`multitenancy :allow_global`/`:bypass`),
       else Ash rejects it upstream with `TenantRequired`.
-    * `:ef_search`, `:max_distance` — dense only (sparse/fuse reject them);
+    * `:ef_search`, `:max_distance` — dense only;
       `:group_by`, `:group_size` — sparse pass-through.
 
   It reads the query arguments, resolves the declared index metadata, validates a dense vector's
   length against the declared `dimensions`, and stashes the request onto the query context
   (`:vector_search`), which the data layer's `set_context/3` copies onto `%AshArcadic.Query{}`.
-  All failures are value-free (never echo a vector / tokens / weights / text value).
+  Preparation and data-layer errors omit query vectors, tokens, weights, and text.
   """
   use Ash.Resource.Preparation
   alias Ash.Error.Query.InvalidArgument
@@ -66,16 +75,15 @@ defmodule AshArcadic.Preparations.VectorSearch do
   @impl true
   def init(opts) do
     case Keyword.get(opts, :kind, :dense) do
-      kind when kind in [:dense, :sparse] ->
+      kind when kind in [:dense, :sparse, :fulltext] ->
         validate_index_opt(opts)
 
       :hybrid ->
         validate_arms_opt(opts)
 
-      other ->
+      _ ->
         {:error,
-         "AshArcadic.Preparations.VectorSearch :kind must be :dense, :sparse, or :hybrid " <>
-           "(got #{inspect(other)})"}
+         "AshArcadic.Preparations.VectorSearch :kind must be :dense, :sparse, :fulltext, or :hybrid"}
     end
   end
 
@@ -90,24 +98,24 @@ defmodule AshArcadic.Preparations.VectorSearch do
   end
 
   defp validate_arms_opt(opts) do
-    arms = Keyword.get(opts, :arms)
+    case Keyword.get(opts, :arms) do
+      arms when length(arms) >= 2 ->
+        if Enum.all?(arms, &valid_arm_spec?/1) do
+          {:ok, opts}
+        else
+          {:error,
+           "each :arms entry must be {:dense, index} | {:sparse, index} | {:fulltext, index}"}
+        end
 
-    cond do
-      not (is_list(arms) and length(arms) >= 2) ->
+      _ ->
         {:error, "a :hybrid vector search requires an `:arms` list of at least 2 arms"}
-
-      not Enum.all?(arms, &valid_arm_spec?/1) ->
-        {:error,
-         "each :arms entry must be {:dense, index} | {:sparse, index} | {:fulltext, property}"}
-
-      true ->
-        {:ok, opts}
     end
   end
 
-  defp valid_arm_spec?({:dense, index}) when is_atom(index), do: true
-  defp valid_arm_spec?({:sparse, index}) when is_atom(index), do: true
-  defp valid_arm_spec?({:fulltext, property}) when is_atom(property), do: true
+  defp valid_arm_spec?({kind, index})
+       when kind in [:dense, :sparse, :fulltext] and is_atom(index) and not is_nil(index),
+       do: true
+
   defp valid_arm_spec?(_), do: false
 
   @impl true
@@ -115,6 +123,7 @@ defmodule AshArcadic.Preparations.VectorSearch do
     case Keyword.get(opts, :kind, :dense) do
       :dense -> prepare_dense(query, opts)
       :sparse -> prepare_sparse(query, opts)
+      :fulltext -> prepare_fulltext(query, opts)
       :hybrid -> prepare_hybrid(query, opts)
     end
   end
@@ -157,6 +166,20 @@ defmodule AshArcadic.Preparations.VectorSearch do
         allow_global?: allow_global?(opts),
         opts: Keyword.take(opts, @sparse_passthrough)
       })
+    else
+      {:error, error} -> Ash.Query.add_error(query, error)
+    end
+  end
+
+  defp prepare_fulltext(query, opts) do
+    index_name = Keyword.fetch!(opts, :index)
+
+    with {:ok, k} <- fetch_k(query),
+         {:ok, request} <- resolve_fulltext(query, index_name, k, :index) do
+      stash(
+        query,
+        Map.merge(request, %{index: index_name, allow_global?: allow_global?(opts), opts: []})
+      )
     else
       {:error, error} -> Ash.Query.add_error(query, error)
     end
@@ -216,10 +239,13 @@ defmodule AshArcadic.Preparations.VectorSearch do
     end
   end
 
-  defp resolve_arm(query, {:fulltext, property}, k) do
-    with :ok <- ensure_attribute(query, property),
+  defp resolve_arm(query, {:fulltext, index_name}, k),
+    do: resolve_fulltext(query, index_name, k, :arms)
+
+  defp resolve_fulltext(query, index_name, k, field) do
+    with {:ok, index} <- fetch_full_text_index(query, index_name, field),
          {:ok, text} <- fetch_text_arg(query, :text_query) do
-      {:ok, %{kind: :fulltext, property: property, text_query: text, k: k}}
+      {:ok, %{kind: :fulltext, properties: index.properties, text_query: text, k: k}}
     end
   end
 
@@ -271,10 +297,11 @@ defmodule AshArcadic.Preparations.VectorSearch do
     end
   end
 
-  defp ensure_attribute(query, property) do
-    if Ash.Resource.Info.attribute(query.resource, property),
-      do: :ok,
-      else: {:error, invalid(:arms, "full-text arm property names no declared attribute")}
+  defp fetch_full_text_index(query, name, field) do
+    case Info.full_text_index(query.resource, name) do
+      %AshArcadic.FullTextIndex{} = index -> {:ok, index}
+      nil -> {:error, invalid(field, "requires the name of a declared `full_text_index`")}
+    end
   end
 
   defp validate_dimensions(vector, %{dimensions: dimensions}) do

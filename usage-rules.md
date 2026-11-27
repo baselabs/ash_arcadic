@@ -5,7 +5,7 @@ _An Ash DataLayer for ArcadeDB (native OpenCypher over HTTP)._
 > The full 1.0.0 surface is live: the `arcade do ... end` DSL section, query
 > compilation (filter/sort/distinct/combinations), CRUD + upserts + atomics,
 > bulk writes, offset + keyset pagination, aggregates, calculations,
-> relationships + traversal + edge writes, vector search (dense/sparse/hybrid),
+> relationships + traversal + edge writes, dense and sparse vector search, full-text search, hybrid fusion,
 > transactions, `:async_engine`, telemetry, and an optional Postgres→ArcadeDB
 > CDC sink — all fail-closed multitenant.
 > The binding facts, per feature:
@@ -293,7 +293,7 @@ dep, and the three modules that hard-reference `%Replicant.*{}` structs / `Repli
   carry metadata `slot` + `commit_lsn` ONLY. No row value, record, column, or tenant ever reaches an
   error or telemetry.
 
-## Vector search — dense, sparse & hybrid (Slice 10)
+## Vector search — dense, sparse, full-text, and hybrid
 
 - **Declare the index in the `arcade` block; the HOST creates it.** `vector_index :embedding,
   dimensions: 384, similarity: :cosine` is metadata only (the `Type[property]` reference + distance
@@ -346,22 +346,46 @@ dep, and the three modules that hard-reference `%Replicant.*{}` structs / `Repli
   > loading data**, or re-touch pre-existing rows. A query over uncovered rows silently returns fewer
   > results, with no error.
 
-- **Hybrid fusion** — combine ≥2 arms (dense / sparse / full-text) into one fused ranked list via
-  `kind: :hybrid`. Arms name the indexes/properties (developer config); the caller passes the query
-  values. The full-text arm's property needs a host-created full-text index
-  (`Arcadic.FullText.create_index`); its declaration surface is a later slice, but the fuse ARM ships now.
+- **Full-text search** uses BM25 relevance across an ordered set of text properties. Declare a
+  `full_text_index` and use its logical name in a `kind: :fulltext` preparation:
+
+  ```elixir
+  arcade do
+    full_text_index :document_text, properties: [:title, :body]
+  end
+
+  read :full_text_search do
+    argument :text_query, :string, allow_nil?: false, sensitive?: true
+    argument :k, :integer, allow_nil?: false
+    prepare {AshArcadic.Preparations.VectorSearch, kind: :fulltext, index: :document_text}
+  end
+  ```
+
+  Each property must be a distinct, stored, non-sensitive `:string` or `:ci_string` attribute.
+  The host declares the backing ArcadeDB properties as `STRING` and creates the physical index
+  with `Arcadic.FullText.create_index(conn, "Label", ["title", "body"])`. Keep the property order
+  identical in both declarations. Search resolves the exact index reference `Label[title,body]`.
+  Names are unique across dense, sparse, and full-text declarations. `k` bounds the result and
+  `record.__metadata__[:vector_score]` carries the BM25 score, highest first.
+
+- **Hybrid fusion** combines at least two declared indexes into one ranked list via `kind: :hybrid`.
+  A `{:fulltext, :document_text}` arm searches the full ordered property list from that declaration.
 
   ```elixir
   read :hybrid_search do
     argument :query_vector, {:array, :float}, allow_nil?: false
     argument :query_tokens, {:array, :integer}, allow_nil?: false
     argument :query_weights, {:array, :float}, allow_nil?: false
-    argument :text_query, :string, allow_nil?: false
+    argument :text_query, :string, allow_nil?: false, sensitive?: true
     argument :k, :integer, allow_nil?: false
 
     prepare {AshArcadic.Preparations.VectorSearch,
              kind: :hybrid,
-             arms: [{:dense, :embedding}, {:sparse, :sparse_embedding}, {:fulltext, :body}],
+             arms: [
+               {:dense, :embedding},
+               {:sparse, :sparse_embedding},
+               {:fulltext, :document_text}
+             ],
              fusion: :rrf}
   end
   ```
@@ -370,11 +394,11 @@ dep, and the three modules that hard-reference `%Replicant.*{}` structs / `Repli
   a single `k` bounds every arm and the fused output. Fused rows rank by `score`
   (`record.__metadata__[:vector_score]`).
 
-- **Tenant-scoped, fail-closed, by default (ALL kinds).** `:context` runs the kNN in the tenant's physical DB;
+- **Tenant-scoped, fail-closed, by default (ALL kinds).** `:context` runs the search in the tenant's physical DB;
   `:attribute` two-phase-scopes it — ash_arcadic SELF-INJECTS the tenant predicate (never trusting
   Ash's own filter, so a `:bypass` action cannot leak), pre-queries the scoped `@rid`s, and passes them
-  as the native candidate set. The SAME candidate set scopes sparse and **every hybrid arm, including
-  the full-text arm** (mutation-proven live). A no-tenant search fails closed (`tenant required`).
+  as the native candidate set. The same candidate set scopes standalone searches and every hybrid arm.
+  A no-tenant search fails closed (`tenant required`).
   Caller/row-policy filters compose (a denied/filtered row never enters the candidate set).
 
 - **Cross-tenant search is a deliberate TWO-part opt-in.** BOTH the Ash action must permit the
@@ -389,9 +413,9 @@ dep, and the three modules that hard-reference `%Replicant.*{}` structs / `Repli
   nearest neighbour). For very large tenants prefer `:context` (physical isolation) for vector search.
 
 - **Params-only + value-free.** The query vector/tokens/weights/text, `k`, and the tenant value all
-  bind as `$param`; no query value ever reaches an error or telemetry (the read span carries only
-  value-free `vector_search?` + `vector_kind` tags). A malformed stash (crafted via `set_context`)
-  fails closed value-free — never a leak.
+  bind as parameters. Search preparation and data-layer errors omit argument values. The read span
+  carries `vector_search?` and `vector_kind` without search values. A malformed stash (crafted via
+  `set_context`) fails closed.
 
 ## Keyset pagination, `:async_engine` & read-path redaction (Slice 11)
 

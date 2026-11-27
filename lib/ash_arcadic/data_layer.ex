@@ -22,8 +22,8 @@ defmodule AshArcadic.DataLayer do
   `destroy_query`), filter/sort/distinct/combinations push-down, offset +
   keyset pagination (`Ash.stream!`), query + relationship aggregates,
   expression calculations, standard relationships + `Traverse` manual
-  traversal + edge writes, dense/sparse/hybrid vector search, HTTP transaction locks,
-  `:async_engine`, telemetry. Multitenancy (`:attribute` + `:context`) is
+  traversal + edge writes, dense/sparse vector search, full-text search, hybrid fusion,
+  HTTP transaction locks, `:async_engine`, and telemetry. Multitenancy (`:attribute` + `:context`) is
   fail-closed on every path; errors are value-free (no value, tenant, or byte
   in a message). Stored values load through the declared Ash type. Per-feature fine print: `usage-rules.md`.
   """
@@ -141,6 +141,26 @@ defmodule AshArcadic.DataLayer do
     ]
   }
 
+  @full_text_index_entity %Spark.Dsl.Entity{
+    name: :full_text_index,
+    describe:
+      "Declares a full-text index over ordered string properties (metadata only — the host creates the index).",
+    args: [:name],
+    target: AshArcadic.FullTextIndex,
+    schema: [
+      name: [
+        type: :atom,
+        required: true,
+        doc: "A logical index name (referenced by standalone full-text searches and hybrid arms)."
+      ],
+      properties: [
+        type: {:list, :atom},
+        required: true,
+        doc: "Distinct stored, non-sensitive string attributes in the ArcadeDB index's order."
+      ]
+    ]
+  }
+
   @arcade %Spark.Dsl.Section{
     name: :arcade,
     describe: "Configuration for the ArcadeDB data layer.",
@@ -190,7 +210,12 @@ defmodule AshArcadic.DataLayer do
             "`:context` tenant. Defaults to a built-in collision-free encoder."
       ]
     ],
-    entities: [@edge_entity, @vector_index_entity, @sparse_vector_index_entity]
+    entities: [
+      @edge_entity,
+      @vector_index_entity,
+      @sparse_vector_index_entity,
+      @full_text_index_entity
+    ]
   }
 
   @behaviour Ash.DataLayer
@@ -207,7 +232,8 @@ defmodule AshArcadic.DataLayer do
       AshArcadic.DataLayer.Verifiers.ValidateEdge,
       AshArcadic.DataLayer.Verifiers.ValidateRelationshipFk,
       AshArcadic.DataLayer.Verifiers.ValidateVectorIndex,
-      AshArcadic.DataLayer.Verifiers.ValidateSparseVectorIndex
+      AshArcadic.DataLayer.Verifiers.ValidateSparseVectorIndex,
+      AshArcadic.DataLayer.Verifiers.ValidateFullTextIndex
     ]
 
   # === Capability matrix (read + write + query-building) ===
@@ -387,6 +413,7 @@ defmodule AshArcadic.DataLayer do
   def can?(_, :vector_search), do: true
   def can?(_, {:vector_search, :dense}), do: true
   def can?(_, {:vector_search, :sparse}), do: true
+  def can?(_, {:vector_search, :fulltext}), do: true
   def can?(_, {:vector_search, :hybrid}), do: true
 
   # Slice 11: concurrency. Advertising :async_engine lets Ash run INDEPENDENT relationship/aggregate
@@ -768,9 +795,8 @@ defmodule AshArcadic.DataLayer do
      read_query_error("for_update requires a record query without vector search or combinations")}
   end
 
-  # Vector search (dense kNN) — a SEPARATE ArcadeDB SQL path (Arcadic.Vector.neighbors), NOT the
-  # Cypher engine. Matched FIRST so a query carrying BOTH combination_of and vector_search fails
-  # closed here (vector_reject_combination), never silently one-or-the-other. Tenant scoping keys on
+  # Ranked search runs through ArcadeDB SQL. Match it first so a query carrying both
+  # combination_of and vector_search fails closed (vector_reject_combination). Tenant scoping keys on
   # strategy + tenant + allow_global? (NEVER filter-emptiness) and SELF-INJECTS the :attribute tenant
   # predicate — a :bypass action yields non-empty filters WITHOUT a tenant predicate, so filter
   # presence is not a safe scoping signal (Slice-10 plan-review #2). Scope-error atoms are wrapped
@@ -858,7 +884,7 @@ defmodule AshArcadic.DataLayer do
     end
   end
 
-  # === Vector search (dense kNN) — Slice 10 Plan 1 ===
+  # === Ranked search (dense, sparse, full-text, hybrid) ===
 
   @default_max_vector_candidates 10_000
 
@@ -867,7 +893,8 @@ defmodule AshArcadic.DataLayer do
 
   defp vector_reject_combination(_), do: :ok
 
-  defp vector_reject_kind(%{kind: kind}) when kind in [:dense, :sparse, :hybrid], do: :ok
+  defp vector_reject_kind(%{kind: kind}) when kind in [:dense, :sparse, :fulltext, :hybrid],
+    do: :ok
 
   defp vector_reject_kind(_),
     do: {:error, vector_failed("unsupported vector search kind")}
@@ -917,6 +944,15 @@ defmodule AshArcadic.DataLayer do
               non_empty_proper_list(query_tokens) and non_empty_proper_list(query_weights),
        do: :ok
 
+  defp vector_reject_malformed(
+         %{kind: :fulltext, index: index, allow_global?: allow_global?, opts: []} = vs
+       )
+       when is_atom(index) and not is_nil(index) and is_boolean(allow_global?) do
+    if valid_fuse_arm?(vs),
+      do: :ok,
+      else: {:error, vector_failed("malformed vector search request")}
+  end
+
   # Hybrid: `arms` a list of length ≥ 2 (fuse requires ≥2 sources), each a valid per-kind
   # arm map. `arms` itself gets the proper-list guard too — `Enum.all?/2` on an improper
   # arms list would crash the guard body.
@@ -954,9 +990,11 @@ defmodule AshArcadic.DataLayer do
               non_empty_proper_list(query_tokens) and non_empty_proper_list(query_weights),
        do: true
 
-  defp valid_fuse_arm?(%{kind: :fulltext, property: p, text_query: tq, k: k})
-       when is_atom(p) and is_binary(tq) and tq != "" and is_integer(k) and k > 0,
-       do: true
+  defp valid_fuse_arm?(%{kind: :fulltext, properties: props, text_query: text, k: k})
+       when non_empty_proper_list(props) and is_binary(text) and text != "" and is_integer(k) and
+              k > 0 do
+    Enum.all?(props, &(is_atom(&1) and not is_nil(&1))) and Enum.uniq(props) == props
+  end
 
   defp valid_fuse_arm?(_), do: false
 
@@ -1009,7 +1047,7 @@ defmodule AshArcadic.DataLayer do
   # :attribute scoped → SELF-INJECT the tenant predicate (never trust query.filters); always
   # candidate-set. Otherwise: unfiltered :context/:global → direct kNN; filtered → candidate-set
   # (caller/policy filters via build_where; :context is DB-scoped, :global has no tenant). The
-  # property/tokens/weights come from the (already malformed-guarded) stash PER-KIND inside
+  # index properties come from the (already malformed-guarded) stash PER-KIND inside
   # `run_vector_kind` — `run_vector_search` never dot-accesses `vs.index` (a hybrid stash has none;
   # S1 plan-review).
   defp run_vector_search(conn, query, resource, vs, tenant_pred) do
@@ -1097,6 +1135,18 @@ defmodule AshArcadic.DataLayer do
     end)
   end
 
+  defp run_vector_kind(conn, type, %{kind: :fulltext} = vs, filter_opts) do
+    safe_vector_call(fn ->
+      Arcadic.FullText.search(
+        conn,
+        type,
+        Enum.map(vs.properties, &Atom.to_string/1),
+        vs.text_query,
+        filter_opts ++ [limit: vs.k, with_score: true]
+      )
+    end)
+  end
+
   defp run_vector_kind(conn, type, %{kind: :hybrid} = vs, filter_opts) do
     specs = Enum.map(vs.arms, &fuse_arm_spec(type, &1))
     safe_vector_call(fn -> Arcadic.Vector.fuse(conn, specs, filter_opts ++ vs.opts) end)
@@ -1135,8 +1185,8 @@ defmodule AshArcadic.DataLayer do
        }),
        do: {:sparse, type, to_string(tp), to_string(wp), qt, qw, k}
 
-  defp fuse_arm_spec(type, %{kind: :fulltext, property: p, text_query: tq, k: k}),
-    do: {:fulltext, type, to_string(p), tq, k}
+  defp fuse_arm_spec(type, %{kind: :fulltext, properties: props, text_query: text, k: k}),
+    do: {:fulltext, type, Enum.map(props, &Atom.to_string/1), text, k}
 
   # Composes `n.<attr> = $vtenant` from the resource's multitenancy attribute + the ToTenant-normalized
   # tenant (S9P2 CV-5), mirroring update_many_scope/3. The attribute NAME is identifier-validated;
@@ -1181,7 +1231,7 @@ defmodule AshArcadic.DataLayer do
   # Value-free telemetry tag: the vector-search kind, constrained to a KNOWN atom (a crafted stash
   # via set_context could otherwise put an arbitrary caller value in the `kind` slot and echo it into
   # telemetry — value-free by construction). nil for a non-vector read or an unrecognized kind.
-  defp vector_kind(%{kind: kind}) when kind in [:dense, :sparse, :hybrid], do: kind
+  defp vector_kind(%{kind: kind}) when kind in [:dense, :sparse, :fulltext, :hybrid], do: kind
   defp vector_kind(_), do: nil
 
   # ArcadeDB flattens vector results and overwrites property names used for rank.
@@ -1207,7 +1257,9 @@ defmodule AshArcadic.DataLayer do
   end
 
   defp vector_rank_field(:dense), do: {"distance", :vector_distance}
-  defp vector_rank_field(kind) when kind in [:sparse, :hybrid], do: {"score", :vector_score}
+
+  defp vector_rank_field(kind) when kind in [:sparse, :fulltext, :hybrid],
+    do: {"score", :vector_score}
 
   defp resolve_rank_properties(_conn, _query, _collision?, _tenant_pred, []), do: {:ok, []}
 

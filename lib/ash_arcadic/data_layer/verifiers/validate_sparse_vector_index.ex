@@ -11,8 +11,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSparseVectorIndex do
   - **V3** — array-typed (best-effort): tokens must be an integer array, weights a float array;
     a scalar-typed attribute cannot hold a sparse-vector component. Checks the type SHAPE.
 
-  Plus: **V4** — a unique `name`, across BOTH `sparse_vector_index` AND `vector_index` names (a
-  collision means a vector-search preparation could not disambiguate); and `tokens` and `weights`
+  Plus: **V4** — a unique `name` across all search indexes; and `tokens` and `weights`
   must be DISTINCT attributes (the same attribute cannot be both slots).
 
   Value-free: messages carry the attribute/index NAME (developer config, not row data), never a value.
@@ -38,20 +37,20 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSparseVectorIndex do
     attrs = Verifier.get_entities(dsl_state, [:attributes])
     by_name = Map.new(attrs, &{&1.name, &1})
 
-    dense_names =
+    other_names =
       dsl_state
       |> Verifier.get_entities([:arcade])
-      |> Enum.filter(&match?(%AshArcadic.VectorIndex{}, &1))
+      |> Enum.filter(
+        &(is_struct(&1, AshArcadic.VectorIndex) or is_struct(&1, AshArcadic.FullTextIndex))
+      )
       |> Enum.map(& &1.name)
 
-    with :ok <- unique_names(module, sparse, dense_names) do
+    with :ok <- unique_names(module, sparse, other_names) do
       each_index(module, sparse, by_name, skip, sensitive)
     end
   end
 
-  # Duplicate across sparse-vs-sparse AND sparse-vs-dense: a preparation referencing that name
-  # could resolve to either declaration.
-  defp unique_names(module, sparse, dense_names) do
+  defp unique_names(module, sparse, other_names) do
     sparse_names = Enum.map(sparse, & &1.name)
 
     dup_sparse =
@@ -60,7 +59,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSparseVectorIndex do
       |> Enum.filter(fn {_name, count} -> count > 1 end)
       |> Enum.map(&elem(&1, 0))
 
-    collide = sparse_names |> Enum.uniq() |> Enum.filter(&(&1 in dense_names))
+    collide = sparse_names |> Enum.uniq() |> Enum.filter(&(&1 in other_names))
 
     cond do
       dup_sparse != [] ->
@@ -72,8 +71,8 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSparseVectorIndex do
       collide != [] ->
         fail(
           module,
-          "`sparse_vector_index` name(s) #{inspect(collide)} collide with a `vector_index` of the " <>
-            "same name; index names must be unique across dense and sparse."
+          "`sparse_vector_index` name(s) #{inspect(collide)} collide with a `vector_index` or " <>
+            "`full_text_index`; index names must be unique across all kinds."
         )
 
       true ->

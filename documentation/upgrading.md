@@ -7,6 +7,15 @@ error structs, the telemetry event names + metadata allowlist, and the config
 knobs. Breaking changes, if ever needed, ship as a new major with an entry
 here.
 
+## Unreleased
+
+Hybrid full-text arms now name a `full_text_index` declaration. To migrate an arm
+that used `{:fulltext, :body}`, declare `full_text_index :document_text, properties: [:body]`
+in the resource's `arcade` block and change the arm to `{:fulltext, :document_text}`.
+Keep the existing physical index over `body`. For a composite index, declare the properties
+in the same order as the physical index. If the host also pins `arcadic`, move its requirement
+to `~> 2.1`.
+
 ## 1.4.x → 1.5.0
 
 Three dependency floors rise; no ash_arcadic API changes.

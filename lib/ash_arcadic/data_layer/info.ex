@@ -61,6 +61,18 @@ defmodule AshArcadic.DataLayer.Info do
     resource |> sparse_vector_indexes() |> Enum.find(&(&1.name == name))
   end
 
+  @spec full_text_indexes(Ash.Resource.t()) :: [AshArcadic.FullTextIndex.t()]
+  def full_text_indexes(resource) do
+    resource
+    |> Extension.get_entities([:arcade])
+    |> Enum.filter(&match?(%AshArcadic.FullTextIndex{}, &1))
+  end
+
+  @spec full_text_index(Ash.Resource.t(), atom()) :: AshArcadic.FullTextIndex.t() | nil
+  def full_text_index(resource, name) when is_atom(name) do
+    resource |> full_text_indexes() |> Enum.find(&(&1.name == name))
+  end
+
   @spec attribute_map(Ash.Resource.t()) :: %{atom() => String.t()}
   def attribute_map(resource) do
     skip = skip(resource)

@@ -7,6 +7,8 @@ defmodule AshArcadic.Test.VectorDoc do
     label(:VectorDoc)
     vector_index(:embedding, dimensions: 3, similarity: :cosine)
     sparse_vector_index(:sparse_embedding, tokens: :tokens, weights: :weights)
+    full_text_index(:body_text, properties: [:body])
+    full_text_index(:document_text, properties: [:name, :body])
   end
 
   attributes do
@@ -72,6 +74,35 @@ defmodule AshArcadic.Test.VectorDoc do
                kind: :sparse, index: :sparse_embedding, allow_global?: true}
     end
 
+    read :fulltext_search do
+      argument :text_query, :string, allow_nil?: false, sensitive?: true
+      argument :k, :integer, allow_nil?: false
+      prepare {AshArcadic.Preparations.VectorSearch, kind: :fulltext, index: :body_text}
+    end
+
+    read :document_search do
+      argument :text_query, :string, allow_nil?: false, sensitive?: true
+      argument :k, :integer, allow_nil?: false
+      prepare {AshArcadic.Preparations.VectorSearch, kind: :fulltext, index: :document_text}
+    end
+
+    read :bypass_fulltext_active do
+      multitenancy :bypass
+      argument :text_query, :string, allow_nil?: false, sensitive?: true
+      argument :k, :integer, allow_nil?: false
+      prepare {AshArcadic.Preparations.VectorSearch, kind: :fulltext, index: :body_text}
+      prepare build(filter: [status: "active"])
+    end
+
+    read :global_fulltext_search do
+      multitenancy :allow_global
+      argument :text_query, :string, allow_nil?: false, sensitive?: true
+      argument :k, :integer, allow_nil?: false
+
+      prepare {AshArcadic.Preparations.VectorSearch,
+               kind: :fulltext, index: :body_text, allow_global?: true}
+    end
+
     # Tenant-scoped hybrid fusion over a dense + sparse arm.
     read :hybrid_search do
       argument :query_vector, {:array, :float}, allow_nil?: false
@@ -86,11 +117,11 @@ defmodule AshArcadic.Test.VectorDoc do
     # Tenant-scoped hybrid fusion over a dense + FULL-TEXT arm (the FT-arm scoping tripwire).
     read :hybrid_fulltext_search do
       argument :query_vector, {:array, :float}, allow_nil?: false
-      argument :text_query, :string, allow_nil?: false
+      argument :text_query, :string, allow_nil?: false, sensitive?: true
       argument :k, :integer, allow_nil?: false
 
       prepare {AshArcadic.Preparations.VectorSearch,
-               kind: :hybrid, arms: [{:dense, :embedding}, {:fulltext, :body}]}
+               kind: :hybrid, arms: [{:dense, :embedding}, {:fulltext, :document_text}]}
     end
 
     # Global dense+full-text hybrid — proves the FT-arm tripwire is NON-VACUOUS (the unscoped
@@ -98,12 +129,12 @@ defmodule AshArcadic.Test.VectorDoc do
     read :global_hybrid_fulltext_search do
       multitenancy :allow_global
       argument :query_vector, {:array, :float}, allow_nil?: false
-      argument :text_query, :string, allow_nil?: false
+      argument :text_query, :string, allow_nil?: false, sensitive?: true
       argument :k, :integer, allow_nil?: false
 
       prepare {AshArcadic.Preparations.VectorSearch,
                kind: :hybrid,
-               arms: [{:dense, :embedding}, {:fulltext, :body}],
+               arms: [{:dense, :embedding}, {:fulltext, :document_text}],
                allow_global?: true}
     end
 
@@ -113,11 +144,11 @@ defmodule AshArcadic.Test.VectorDoc do
     read :bypass_hybrid_fulltext_search do
       multitenancy :bypass
       argument :query_vector, {:array, :float}, allow_nil?: false
-      argument :text_query, :string, allow_nil?: false
+      argument :text_query, :string, allow_nil?: false, sensitive?: true
       argument :k, :integer, allow_nil?: false
 
       prepare {AshArcadic.Preparations.VectorSearch,
-               kind: :hybrid, arms: [{:dense, :embedding}, {:fulltext, :body}]}
+               kind: :hybrid, arms: [{:dense, :embedding}, {:fulltext, :document_text}]}
     end
 
     # Tenant-scoped dense kNN (the default posture).

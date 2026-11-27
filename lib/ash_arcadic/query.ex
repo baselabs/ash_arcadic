@@ -7,7 +7,7 @@ defmodule AshArcadic.Query do
   """
   alias AshArcadic.Query.Combination
 
-  @derive {Inspect, except: [:context]}
+  @derive {Inspect, except: [:context, :vector_search]}
   defstruct [
     :resource,
     :client,
@@ -60,9 +60,10 @@ defmodule AshArcadic.Query do
   A stashed vector search (set by `AshArcadic.Preparations.VectorSearch`, consumed by
   `run_query/2`). `kind` selects the arcadic surface; the run path's per-kind malformed guard
   enforces the exact shape. `:dense` carries `index`/`query_vector`; `:sparse` carries the resolved
-  `tokens_property`/`weights_property` + `query_tokens`/`query_weights`; `:hybrid` carries `arms`
-  (a list of per-arm maps). `opts` carries passthrough options (dense: `ef_search`/`max_distance`;
-  sparse: `group_by`/`group_size`; hybrid: `fusion`/`weights`/`k`/`group_by`/`group_size`).
+  `tokens_property`/`weights_property` + `query_tokens`/`query_weights`; `:fulltext` carries
+  ordered `properties` and `text_query`; `:hybrid` carries `arms` (a list of per-arm maps).
+  `opts` carries passthrough options (dense: `ef_search`/`max_distance`; sparse:
+  `group_by`/`group_size`; hybrid: `fusion`/`weights`/`k`/`group_by`/`group_size`).
   """
   @type vector_search ::
           %{
@@ -83,6 +84,15 @@ defmodule AshArcadic.Query do
               k: pos_integer(),
               allow_global?: boolean(),
               opts: keyword()
+            }
+          | %{
+              kind: :fulltext,
+              index: atom(),
+              properties: [atom(), ...],
+              text_query: String.t(),
+              k: pos_integer(),
+              allow_global?: boolean(),
+              opts: []
             }
           | %{
               kind: :hybrid,

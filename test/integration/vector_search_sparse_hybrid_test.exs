@@ -1,8 +1,7 @@
 defmodule AshArcadic.Integration.VectorSearchSparseHybridTest do
   @moduledoc """
-  Live isolation proof for SPARSE + HYBRID vector search. Rides Plan 1's tenant-scoping mechanism
-  (self-injecting candidate-set); this proves it holds for sparse `sparse_neighbors` AND every fuse
-  arm — INCLUDING the full-text arm (which interpolates the shared `filter:` as `@rid IN [<lits>]`).
+  Live isolation coverage for sparse, full-text and hybrid search. The self-injected candidate set
+  scopes standalone searches and every fusion arm.
   The dataset is engineered so the GLOBAL top-k mixes tenants (attacker "b" seeded FIRST, crowding
   the query) — so a scoped read returning only "a" is NON-VACUOUS. Mutation-proven at the tail.
   """
@@ -31,6 +30,7 @@ defmodule AshArcadic.Integration.VectorSearchSparseHybridTest do
     Arcadic.Vector.create_dense_index!(admin, "VectorDoc", "embedding", 3, similarity: :cosine)
     :ok = Arcadic.Vector.create_sparse_index(admin, "VectorDoc", "tokens", "weights")
     :ok = Arcadic.FullText.create_index(admin, "VectorDoc", "body")
+    :ok = Arcadic.FullText.create_index(admin, "VectorDoc", ["name", "body"])
 
     # Attacker tenant "b" FIRST, clustered on every query arm (crowds the global top-k). Tenant "a"
     # spread; a3 is inactive + carries no "graph" body (for the caller-filter + FT tripwires).
@@ -52,6 +52,20 @@ defmodule AshArcadic.Integration.VectorSearchSparseHybridTest do
         language: "sql"
       )
     end
+
+    Arcadic.command!(
+      admin,
+      "INSERT INTO VectorDoc SET id=:id, org=:org, name=:name, status=:status, score=:score, body=:body",
+      %{
+        "id" => "a4",
+        "org" => "a",
+        "name" => "headline",
+        "status" => "active",
+        "score" => 42,
+        "body" => "news bulletin"
+      },
+      language: "sql"
+    )
 
     :ok
   end
@@ -127,6 +141,40 @@ defmodule AshArcadic.Integration.VectorSearchSparseHybridTest do
     assert orgs(rows) == ["a", "b"]
   end
 
+  # === Full-text ===
+
+  test "standalone full-text search ranks by BM25 and preserves a stored score property" do
+    args = %{text_query: "graph OR search OR node", k: 2}
+
+    assert {:ok, [%{id: "a1", score: 42} = best, %{id: "a2", score: 42} = next]} =
+             search(:fulltext_search, args, tenant: "a")
+
+    assert is_number(best.__metadata__[:vector_score])
+    assert is_number(next.__metadata__[:vector_score])
+    assert best.__metadata__[:vector_score] > next.__metadata__[:vector_score]
+
+    assert {:ok, [%{id: "a1"}]} = search(:fulltext_search, %{args | k: 1}, tenant: "a")
+  end
+
+  test "a composite full-text index searches both declared properties" do
+    assert {:ok, rows} =
+             search(:document_search, %{text_query: "headline OR node", k: 5}, tenant: "a")
+
+    assert Enum.sort(Enum.map(rows, & &1.id)) == ["a1", "a4"]
+    assert Enum.all?(rows, &is_number(&1.__metadata__[:vector_score]))
+  end
+
+  test "standalone full-text bypass preserves both the tenant scope and the caller filter" do
+    args = %{text_query: "graph OR vector", k: 10}
+
+    assert {:ok, global} = search(:global_fulltext_search, args, [])
+    assert Enum.sort(Enum.map(global, & &1.id)) == ["a1", "a2", "a3", "b1", "b2"]
+
+    assert {:ok, scoped} = search(:bypass_fulltext_active, args, tenant: "a")
+    assert Enum.sort(Enum.map(scoped, & &1.id)) == ["a1", "a2"]
+    assert {:ok, []} = search(:bypass_fulltext_active, args, tenant: "empty")
+  end
+
   # === Hybrid ===
 
   test "T-hybrid-scoped: an :attribute dense+sparse hybrid returns ONLY the tenant's rows" do
@@ -167,6 +215,18 @@ defmodule AshArcadic.Integration.VectorSearchSparseHybridTest do
 
     assert Enum.all?(rows, &(&1.org == "a")),
            "FT-arm leak via :bypass: #{inspect(Enum.map(rows, & &1.org))}"
+  end
+
+  test "hybrid fusion finds a composite-index match that has no vector" do
+    assert {:ok, rows} =
+             search(
+               :bypass_hybrid_fulltext_search,
+               %{query_vector: @qv, text_query: "name:headline", k: 5},
+               tenant: "a"
+             )
+
+    assert %{__metadata__: %{vector_score: score}} = Enum.find(rows, &(&1.id == "a4"))
+    assert is_number(score)
   end
 
   # === Value-free redaction (closeout: cross-vendor Codex + closeout-lens finding) ===

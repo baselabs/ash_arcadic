@@ -12,6 +12,7 @@ defmodule AshArcadic.Preparations.VectorSearchSparseHybridTest do
       client(AshArcadic.Test.MockClient)
       vector_index(:embedding, dimensions: 3, similarity: :cosine)
       sparse_vector_index(:sparse_embedding, tokens: :tokens, weights: :weights)
+      full_text_index(:document_text, properties: [:title, :body])
     end
 
     attributes do
@@ -19,6 +20,7 @@ defmodule AshArcadic.Preparations.VectorSearchSparseHybridTest do
       attribute :embedding, {:array, :float}
       attribute :tokens, {:array, :integer}
       attribute :weights, {:array, :float}
+      attribute :title, :string
       attribute :body, :string
     end
 
@@ -42,13 +44,23 @@ defmodule AshArcadic.Preparations.VectorSearchSparseHybridTest do
                  kind: :hybrid, arms: [{:dense, :embedding}, {:sparse, :sparse_embedding}]}
       end
 
-      read :hybrid_fulltext_search do
-        argument :query_vector, {:array, :float}, allow_nil?: false
-        argument :text_query, :string, allow_nil?: false
+      read :fulltext_search do
+        argument :text_query, :string, allow_nil?: false, sensitive?: true
         argument :k, :integer, allow_nil?: false
 
         prepare {VectorSearch,
-                 kind: :hybrid, arms: [{:dense, :embedding}, {:fulltext, :body}], fusion: :dbsf}
+                 kind: :fulltext, index: :document_text, ef_search: 32, max_distance: 0.5}
+      end
+
+      read :hybrid_fulltext_search do
+        argument :query_vector, {:array, :float}, allow_nil?: false
+        argument :text_query, :string, allow_nil?: false, sensitive?: true
+        argument :k, :integer, allow_nil?: false
+
+        prepare {VectorSearch,
+                 kind: :hybrid,
+                 arms: [{:dense, :embedding}, {:fulltext, :document_text}],
+                 fusion: :dbsf}
       end
 
       read :sparse_bad_index do
@@ -104,6 +116,53 @@ defmodule AshArcadic.Preparations.VectorSearchSparseHybridTest do
     end
   end
 
+  describe "full-text preparation" do
+    test "preserves declared property order and excludes dense-only options" do
+      query = Ash.Query.for_read(HybridDoc, :fulltext_search, %{text_query: "graph", k: 3})
+
+      assert query.valid?
+
+      assert query.context[:vector_search] == %{
+               kind: :fulltext,
+               index: :document_text,
+               properties: [:title, :body],
+               text_query: "graph",
+               k: 3,
+               allow_global?: false,
+               opts: []
+             }
+    end
+
+    test "rejects invalid search arguments without including their values" do
+      for {args, field} <- [
+            {%{k: 3}, :text_query},
+            {%{k: 3, text_query: ""}, :text_query},
+            {%{k: 3, text_query: %{value: "fulltext canary"}}, :text_query},
+            {%{k: 0, text_query: "fulltext canary"}, :k}
+          ] do
+        query =
+          HybridDoc
+          |> Ash.Query.set_arguments(args)
+          |> VectorSearch.prepare([kind: :fulltext, index: :document_text], %{})
+
+        assert [%Ash.Error.Query.InvalidArgument{field: ^field} = error] = query.errors
+        refute Exception.message(error) =~ "fulltext canary"
+        refute query.context[:vector_search]
+      end
+    end
+
+    test "an index of another kind cannot be searched as full text" do
+      query =
+        HybridDoc
+        |> Ash.Query.set_arguments(%{text_query: "fulltext canary", k: 3})
+        |> VectorSearch.prepare([kind: :fulltext, index: :embedding], %{})
+
+      assert [%Ash.Error.Query.InvalidArgument{field: :index} = error] = query.errors
+      assert Exception.message(error) =~ "declared `full_text_index`"
+      refute Exception.message(error) =~ "fulltext canary"
+    end
+  end
+
   describe "hybrid preparation" do
     test "stashes a hybrid search with two resolved arms (dense + sparse)" do
       query =
@@ -133,7 +192,7 @@ defmodule AshArcadic.Preparations.VectorSearchSparseHybridTest do
       assert vs.opts[:k] == 4
     end
 
-    test "stashes a hybrid search with a full-text arm (inline property + text_query)" do
+    test "stashes a hybrid full-text arm with the index's ordered properties" do
       query =
         Ash.Query.for_read(HybridDoc, :hybrid_fulltext_search, %{
           query_vector: [1.0, 0.0, 0.0],
@@ -145,10 +204,25 @@ defmodule AshArcadic.Preparations.VectorSearchSparseHybridTest do
       vs = query.context[:vector_search]
       assert vs.kind == :hybrid
       ft = Enum.find(vs.arms, &(&1.kind == :fulltext))
-      assert ft.property == :body
+      assert ft.properties == [:title, :body]
       assert ft.text_query == "graph"
       assert ft.k == 3
       assert vs.opts[:fusion] == :dbsf
+    end
+
+    test "rejects bare attribute names for hybrid full-text arms" do
+      query =
+        HybridDoc
+        |> Ash.Query.set_arguments(%{query_vector: [1.0, 0.0, 0.0], text_query: "canary", k: 3})
+        |> VectorSearch.prepare(
+          [kind: :hybrid, arms: [{:dense, :embedding}, {:fulltext, :body}]],
+          %{}
+        )
+
+      assert [%Ash.Error.Query.InvalidArgument{field: :arms} = error] = query.errors
+      assert Exception.message(error) =~ "declared `full_text_index`"
+      refute Exception.message(error) =~ "canary"
+      refute query.context[:vector_search]
     end
 
     test "a missing arg for one arm fails closed" do
@@ -168,9 +242,19 @@ defmodule AshArcadic.Preparations.VectorSearchSparseHybridTest do
     test "hybrid requires an :arms list of at least 2 arms" do
       assert {:error, _} = VectorSearch.init(kind: :hybrid, arms: [{:dense, :embedding}])
       assert {:error, _} = VectorSearch.init(kind: :hybrid)
+      assert {:error, _} = VectorSearch.init(kind: :hybrid, arms: [{:dense, :embedding} | :bad])
 
       assert {:ok, _} =
-               VectorSearch.init(kind: :hybrid, arms: [{:dense, :embedding}, {:fulltext, :body}])
+               VectorSearch.init(
+                 kind: :hybrid,
+                 arms: [{:dense, :embedding}, {:fulltext, :document_text}]
+               )
+    end
+
+    test "full text requires an index atom" do
+      assert {:error, _} = VectorSearch.init(kind: :fulltext)
+      assert {:error, _} = VectorSearch.init(kind: :fulltext, index: "document_text")
+      assert {:ok, _} = VectorSearch.init(kind: :fulltext, index: :document_text)
     end
 
     test "sparse requires an :index atom (kind defaults to dense)" do

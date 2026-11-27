@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Qualify Hex archives in CI and publish them through the shared Hex action with workload identity.
+- Require Arcadic 2.1 for candidate-scoped and composite full-text search.
 
 ### Added
 
@@ -22,8 +23,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Declare keyed native edges for idempotent parallel relationships, deletion by key,
   and transactional relocation between endpoints.
 
+- Declare `full_text_index` over one or more string attributes and search it with
+  `VectorSearch` `kind: :fulltext`. Results carry BM25 scores and honor the same tenant and
+  caller filters as vector searches.
+
 ### Breaking
 
+- Hybrid `{:fulltext, index_name}` arms now reference a declared `full_text_index`. For an
+  existing single-property index, add `full_text_index :document_text, properties: [:body]`
+  and use `{:fulltext, :document_text}` in the arm.
 - Native Ash storage is now used for writes and filters. Backfill non-nil `:term`
   properties and their NewType or array equivalents written by 1.5.0. Older
   values lack the native Erlang term representation.

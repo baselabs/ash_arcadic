@@ -13,8 +13,8 @@ defmodule AshArcadic.DataLayer.VectorSafeCallTest do
   - arcadic >= 1.2 returns a TYPED value-free `{:error, %Arcadic.Error{reason:
     :invalid_params}}` when a param value fails JSON encoding (arcadic 1.1 raised
     `Jason.EncodeError` with the offending bytes in the message). The reachable case: a
-    fulltext fuse arm's `text_query` is shape-guarded `is_binary` only, so a non-UTF8
-    binary passes the malformed guard and rides the `:q` param to the encoder.
+    `text_query` for a full-text search or arm is shape-guarded as binary, so a non-UTF8
+    binary passes the malformed guard and reaches the encoder as a parameter.
   """
   use ExUnit.Case, async: true
 
@@ -30,15 +30,26 @@ defmodule AshArcadic.DataLayer.VectorSafeCallTest do
     opts: []
   }
 
-  # A hybrid stash whose fulltext arm carries a valid-shaped but non-UTF8 binary text_query.
+  @poison_text <<0xFF, 0x00, 0x42>>
+
+  @fulltext_poison_text %{
+    kind: :fulltext,
+    index: :document_text,
+    properties: [:name],
+    text_query: @poison_text,
+    k: 3,
+    allow_global?: false,
+    opts: []
+  }
+
   @hybrid_poison_text %{
     kind: :hybrid,
     arms: [
       %{kind: :dense, property: :embedding, query_vector: [1.0, 0.0, 0.0], k: 3},
       %{
         kind: :fulltext,
-        property: :name,
-        text_query: <<0xFF, 0x00, 0x42>>,
+        properties: [:name],
+        text_query: @poison_text,
         k: 3
       }
     ],
@@ -72,17 +83,15 @@ defmodule AshArcadic.DataLayer.VectorSafeCallTest do
 
   describe "unencodable param values (arcadic >= 1.2 typed error, value-free)" do
     test "a non-UTF8 binary text_query surfaces the typed :invalid_params, value-free" do
-      assert {:error, %QueryFailed{} = err} = run(@hybrid_poison_text)
+      for stash <- [@fulltext_poison_text, @hybrid_poison_text] do
+        assert {:error, %QueryFailed{} = err} = run(stash)
 
-      # The typed reason — NOT the generic rescue string. This discriminates the arcadic
-      # 1.2 contract: on arcadic 1.1 the encoder raised Jason.EncodeError and the rescue
-      # arm answered "vector search failed" instead.
-      assert message({:error, err}) =~ "invalid_params"
+        msg = message({:error, err})
+        assert msg =~ "invalid_params"
 
-      # value-free: the sentinel bytes (0xFF renders as 255) never appear in the error
-      msg = message({:error, err})
-      refute msg =~ "255"
-      refute msg =~ "0xFF"
+        refute msg =~ "255"
+        refute msg =~ "0xFF"
+      end
     end
   end
 end

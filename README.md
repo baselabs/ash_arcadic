@@ -43,7 +43,7 @@ database. Every cell is verified against a live ArcadeDB. Click the badge (needs
 | **Aggregates** | query aggregates (`count/sum/avg/min/max/first/list/exists`) + relationship aggregates over graph traversals (post-authz Elixir fold) |
 | **Calculations** | expression calculations — loaded (Elixir eval) and in filters/sorts (Cypher push-down), fail-closed on sensitive/non-stored refs |
 | **Relationships** | standard attribute-FK rels (`belongs_to`/`has_many`/`has_one`/`many_to_many`); **graph traversal** as a manual relationship (`Traverse`: direction, depth ranges, per-source limit/offset, per-hop tenant scoping + per-hop authorization); first-class edge writes (`create_edge`/`destroy_edge` changes, edge properties) |
-| **Vector search** | dense kNN (`vector_index`), sparse/learned-sparse (`sparse_vector_index`), hybrid fusion (dense + sparse + full-text arms) — all fail-closed tenant-scoped via a self-injected candidate set |
+| **Ranked search** | dense kNN (`vector_index`), learned-sparse kNN (`sparse_vector_index`), BM25 full-text search (`full_text_index`), and hybrid fusion across those indexes. All use a self-injected candidate set for attribute-based tenant scoping. |
 | **Multitenancy** | `:attribute` (discriminator column) and `:context` (physical DB per tenant), **fail-closed everywhere** — reads, writes, bulk, traversal, vector, keyset cursors |
 | **Data classification** | `sensitive` attributes (encrypted-binary contract, compile-verified); value-free redacted errors — no value, tenant, or byte ever reaches an error/log |
 | **Transactions** | session transactions (`Ash.DataLayer.transaction`), lazy session open, rollback-safe |

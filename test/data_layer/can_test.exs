@@ -28,9 +28,10 @@ defmodule AshArcadic.DataLayer.CanTest do
     end
   end
 
-  test "advertises {:vector_search, :dense|:sparse|:hybrid} (documentary — Ash issues no gate)" do
+  test "advertises each ranked search kind" do
     assert DL.can?(AshArcadic.Test.Basic, {:vector_search, :dense})
     assert DL.can?(AshArcadic.Test.Basic, {:vector_search, :sparse})
+    assert DL.can?(AshArcadic.Test.Basic, {:vector_search, :fulltext})
     assert DL.can?(AshArcadic.Test.Basic, {:vector_search, :hybrid})
     refute DL.can?(AshArcadic.Test.Basic, {:vector_search, :bogus})
   end

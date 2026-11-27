@@ -26,8 +26,8 @@ Mix.install(
 A runnable tour of **AshArcadic** — the Ash `DataLayer` for
 [ArcadeDB](https://arcadedb.com). It walks the full surface against a real
 ArcadeDB: CRUD + upserts + atomics, query push-down, aggregates + calculations,
-keyset streaming, concurrent bulk writes, fail-closed multitenancy, vector
-search (dense, sparse, hybrid), graph traversal over edges, and the CDC mirror.
+keyset streaming, concurrent bulk writes, fail-closed multitenancy, dense and sparse
+vector search, full-text search, hybrid fusion, graph traversal, and the CDC mirror.
 
 **You need a running ArcadeDB.** One docker command, pinned to the image CI runs
 this tour against (CI also runs it daily against `arcadedata/arcadedb:latest`). No
@@ -98,6 +98,7 @@ defmodule Tour.Doc do
     label :Doc
     vector_index :embedding, dimensions: 3, similarity: :cosine
     sparse_vector_index :sparse_embedding, tokens: :tokens, weights: :weights
+    full_text_index :document_text, properties: [:title, :body]
   end
 
   attributes do
@@ -153,16 +154,27 @@ defmodule Tour.Doc do
       prepare {AshArcadic.Preparations.VectorSearch, kind: :sparse, index: :sparse_embedding}
     end
 
+    read :full_text_search do
+      argument :text_query, :string, allow_nil?: false, sensitive?: true
+      argument :k, :integer, allow_nil?: false
+
+      prepare {AshArcadic.Preparations.VectorSearch, kind: :fulltext, index: :document_text}
+    end
+
     read :hybrid_search do
       argument :query_vector, {:array, :float}, allow_nil?: false
       argument :query_tokens, {:array, :integer}, allow_nil?: false
       argument :query_weights, {:array, :float}, allow_nil?: false
-      argument :text_query, :string, allow_nil?: false
+      argument :text_query, :string, allow_nil?: false, sensitive?: true
       argument :k, :integer, allow_nil?: false
 
       prepare {AshArcadic.Preparations.VectorSearch,
                kind: :hybrid,
-               arms: [{:dense, :embedding}, {:sparse, :sparse_embedding}, {:fulltext, :body}],
+               arms: [
+                 {:dense, :embedding},
+                 {:sparse, :sparse_embedding},
+                 {:fulltext, :document_text}
+               ],
                fusion: :rrf}
     end
   end
@@ -382,7 +394,7 @@ org1_count = Ash.count!(Tour.Doc, tenant: "org1")
 %{org2_sees: length(org2_sees), org1_count: org1_count}
 ```
 
-## Vector search — dense, sparse, hybrid
+## Vector search — dense, sparse, full-text, and hybrid
 
 Declare the indexes in the `arcade` block (compile-checked metadata); the host
 creates the physical indexes once (no migration machinery). Results come back
@@ -390,12 +402,16 @@ ranked with distance/score in record metadata — tenant-scoped like everything
 else.
 
 ```elixir
-# One-time host-side schema (pairs with the declarations): the vector properties'
-# physical types, the data, then the indexes.
+# One-time host-side schema for the declared search indexes.
 Arcadic.command!(admin, "CREATE PROPERTY Doc.embedding ARRAY_OF_FLOATS", %{}, language: "sql")
 Arcadic.command!(admin, "CREATE PROPERTY Doc.tokens ARRAY_OF_INTEGERS", %{}, language: "sql")
 Arcadic.command!(admin, "CREATE PROPERTY Doc.weights ARRAY_OF_FLOATS", %{}, language: "sql")
+Arcadic.command!(admin, "CREATE PROPERTY Doc.title STRING", %{}, language: "sql")
 Arcadic.command!(admin, "CREATE PROPERTY Doc.body STRING", %{}, language: "sql")
+
+Arcadic.Vector.create_dense_index!(admin, "Doc", "embedding", 3, similarity: :cosine)
+:ok = Arcadic.Vector.create_sparse_index(admin, "Doc", "tokens", "weights")
+:ok = Arcadic.FullText.create_index(admin, "Doc", ["title", "body"])
 
 Ash.update!(Ash.get!(Tour.Doc, "d1", tenant: "org1"), %{
   embedding: [1.0, 0.0, 0.0], tokens: [10, 20], weights: [1.0, 0.5]
@@ -408,10 +424,6 @@ Ash.update!(Ash.get!(Tour.Doc, "d2", tenant: "org1"), %{
 Ash.update!(Ash.get!(Tour.Doc, "d3", tenant: "org1"), %{
   embedding: [0.9, 0.1, 0.0], tokens: [10, 30], weights: [0.9, 0.1]
 })
-
-Arcadic.Vector.create_dense_index!(admin, "Doc", "embedding", 3, similarity: :cosine)
-:ok = Arcadic.FullText.create_index(admin, "Doc", "body")
-:ok = Arcadic.Vector.create_sparse_index(admin, "Doc", "tokens", "weights")
 ```
 
 ```elixir
@@ -431,6 +443,14 @@ sparse =
 
 sparse_hits = Enum.map(sparse, &{&1.id, &1.__metadata__[:vector_score]})
 
+# Full-text search — use the same composite index as the hybrid arm.
+full_text =
+  Tour.Doc
+  |> Ash.Query.for_read(:full_text_search, %{text_query: "graph", k: 3})
+  |> Ash.read!(tenant: "org1", authorize?: false)
+
+full_text_hits = Enum.map(full_text, &{&1.id, &1.__metadata__[:vector_score]})
+
 # Hybrid fusion — dense + sparse + full-text arms fused (RRF) into one list.
 hybrid =
   Tour.Doc
@@ -445,7 +465,7 @@ hybrid =
 
 hybrid_hits = Enum.map(hybrid, &{&1.id, &1.__metadata__[:vector_score]})
 
-%{dense: dense, sparse: sparse_hits, hybrid: hybrid_hits}
+%{dense: dense, sparse: sparse_hits, full_text: full_text_hits, hybrid: hybrid_hits}
 ```
 
 ## Graph: edges & traversal

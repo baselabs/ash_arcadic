@@ -30,6 +30,16 @@ defmodule AshArcadic.DataLayer.VectorSearchTest do
     opts: []
   }
 
+  @fulltext %{
+    kind: :fulltext,
+    index: :document_text,
+    properties: [:name, :body],
+    text_query: "fulltext canary",
+    k: 3,
+    allow_global?: false,
+    opts: []
+  }
+
   @hybrid %{
     kind: :hybrid,
     arms: [
@@ -146,6 +156,11 @@ defmodule AshArcadic.DataLayer.VectorSearchTest do
       assert message(result) =~ "tenant required"
     end
 
+    test "a valid full-text stash requires a tenant by default" do
+      result = run(vquery(tenant: nil, vector_search: @fulltext))
+      assert message(result) =~ "tenant required"
+    end
+
     test "a VALID hybrid stash reaches scope_mode (kind+shape pass) → :tenant_required with no tenant" do
       result = run(vquery(tenant: nil, vector_search: @hybrid))
       assert {:error, _} = result
@@ -163,6 +178,39 @@ defmodule AshArcadic.DataLayer.VectorSearchTest do
   end
 
   describe "malformed stash guard (CV-2/CV-3 — the stash is public via set_context)" do
+    test "malformed or mis-kinded full-text stashes fail before executing a query" do
+      for malformed <- [
+            @dense |> Map.put(:kind, :fulltext) |> Map.put(:text_query, @fulltext.text_query),
+            Map.delete(@fulltext, :properties),
+            %{@fulltext | properties: []},
+            %{@fulltext | properties: [:body | {:invalid, "fulltext canary"}]},
+            %{@fulltext | properties: ["fulltext canary"]},
+            %{@fulltext | properties: [:body, :body]},
+            %{@fulltext | text_query: %{"fulltext canary" => true}},
+            %{@fulltext | text_query: ""},
+            %{@fulltext | k: 0},
+            %{@fulltext | allow_global?: :yes},
+            %{@fulltext | opts: [ef_search: 32]},
+            %{@fulltext | opts: [:limit | {:invalid, "fulltext canary"}]}
+          ] do
+        result = run(vquery(vector_search: malformed))
+        assert message(result) =~ "malformed"
+        refute message(result) =~ "fulltext canary"
+      end
+    end
+
+    test "a hybrid arm with the old property shape fails closed without exposing its query" do
+      old_arm = %{kind: :fulltext, property: :body, text_query: @fulltext.text_query, k: 3}
+      result = run(vquery(vector_search: %{@hybrid | arms: [hd(@hybrid.arms), old_arm]}))
+
+      assert message(result) =~ "malformed"
+      refute message(result) =~ @fulltext.text_query
+    end
+
+    test "inspecting the data-layer query omits the stashed text" do
+      refute vquery(vector_search: @fulltext) |> inspect() =~ @fulltext.text_query
+    end
+
     test "a stash missing a required key fails closed" do
       malformed = %{kind: :dense, k: 3, allow_global?: false, opts: []}
       result = run(vquery(vector_search: malformed))
