@@ -25,8 +25,8 @@ upsert, heterogeneous `update_many`, query-scoped `update_query`/
 `destroy_query`), filter/sort/distinct/combinations push-down, offset +
 keyset pagination (`Ash.stream!`), query + relationship aggregates,
 expression calculations, standard relationships + `Traverse` manual
-traversal + edge writes, dense/sparse/hybrid vector search, HTTP transaction locks,
-`:async_engine`, telemetry. Multitenancy (`:attribute` + `:context`) is
+traversal + edge writes, dense/sparse vector search, full-text search, hybrid fusion,
+HTTP transaction locks, `:async_engine`, and telemetry. Multitenancy (`:attribute` + `:context`) is
 fail-closed on every path; errors are value-free (no value, tenant, or byte
 in a message). Stored values load through the declared Ash type. Per-feature fine print: `usage-rules.md`.
 
@@ -38,6 +38,7 @@ Configuration for the ArcadeDB data layer.
  * [edge](#arcade-edge)
  * [vector_index](#arcade-vector_index)
  * [sparse_vector_index](#arcade-sparse_vector_index)
+ * [full_text_index](#arcade-full_text_index)
 
 
 
@@ -156,6 +157,37 @@ Declares a sparse vector index over a (tokens, weights) attribute pair (metadata
 ### Introspection
 
 Target: `AshArcadic.SparseVectorIndex`
+
+### arcade.full_text_index
+```elixir
+full_text_index name
+```
+
+
+Declares a full-text index over ordered string properties (metadata only — the host creates the index).
+
+
+
+
+
+### Arguments
+
+| Name | Type | Default | Docs |
+|------|------|---------|------|
+| [`name`](#arcade-full_text_index-name){: #arcade-full_text_index-name .spark-required} | `atom` |  | A logical index name (referenced by standalone full-text searches and hybrid arms). |
+### Options
+
+| Name | Type | Default | Docs |
+|------|------|---------|------|
+| [`properties`](#arcade-full_text_index-properties){: #arcade-full_text_index-properties .spark-required} | `list(atom)` |  | Distinct stored, non-sensitive string attributes in the ArcadeDB index's order. |
+
+
+
+
+
+### Introspection
+
+Target: `AshArcadic.FullTextIndex`
 
 
 
