@@ -54,16 +54,17 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateFullTextIndex do
         {:error, "#{prefix} must use distinct properties."}
 
       true ->
-        Enum.reduce_while(properties, :ok, fn property, :ok ->
-          case verify_property(property, attrs[property], skip, sensitive) do
-            :ok ->
-              {:cont, :ok}
-
-            {:error, reason} ->
-              {:halt, {:error, "#{prefix} property #{inspect(property)} #{reason}"}}
-          end
-        end)
+        verify_properties(properties, prefix, attrs, skip, sensitive)
     end
+  end
+
+  defp verify_properties(properties, prefix, attrs, skip, sensitive) do
+    Enum.find_value(properties, :ok, fn property ->
+      case verify_property(property, attrs[property], skip, sensitive) do
+        :ok -> nil
+        {:error, reason} -> {:error, "#{prefix} property #{inspect(property)} #{reason}"}
+      end
+    end)
   end
 
   defp verify_property(property, attr, skip, sensitive) do

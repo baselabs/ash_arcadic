@@ -116,7 +116,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateFullTextIndexTest do
         end
 
         calculations do
-          calculate :computed_title, :string, expr(title)
+          calculate :computed_title, :string, expr("computed")
         end
 
         relationships do
