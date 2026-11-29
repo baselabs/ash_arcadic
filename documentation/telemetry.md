@@ -27,6 +27,7 @@ metadata (measurements per `:telemetry.span` conventions: `:duration` on stop;
 | `:destroy` | single-record destroy |
 | `:destroy_query` | query-scoped bulk destroy push-down |
 | `:transaction` | `transaction/4` body |
+| `:stored_value_backfill` | `AshArcadic.StoredValueBackfill.run/3` (including dry runs) |
 | `:create_edge` | `AshArcadic.Changes.CreateEdge` |
 | `:destroy_edge` | `AshArcadic.Changes.DestroyEdge` |
 | `:traverse` | `AshArcadic.ManualRelationships.Traverse` relationship load |

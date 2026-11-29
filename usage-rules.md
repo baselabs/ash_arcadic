@@ -25,11 +25,15 @@ _An Ash DataLayer for ArcadeDB (native OpenCypher over HTTP)._
   `arcadic`; identifiers (labels, db names) are allowlist-validated. No string
   interpolation into Cypher.
 - **Wire-encodable values only.** Written property values must be JSON-encodable.
-  Scalars, dates/times, decimals, and top-level binaries (base64'd) are handled;
-  a **raw non-UTF8 binary nested inside a `:map`/`:list`** value is not — encode it
-  app-side (`Base.encode64`) or use a `:binary`-typed attribute. The write path
+  Ash dumps values to their declared native storage representation before wire
+  encoding. Binary storage uses standard base64, recursively through arrays.
+  Typed map fields use their Ash embedded representation. For a raw non-UTF8 binary
+  inside an untyped map or list, declare the field or item as binary or encode it
+  app-side. The write path
   **pre-checks and fails closed** with a value-free error naming the attribute,
   rather than letting the JSON encoder raise with the bytes in the message.
+  When upgrading from 1.5.0, follow the [stored value migration](documentation/upgrading.md#stored-attribute-values)
+  for properties whose encoding changed.
 - **Size limits (ArcadeDB 26.x, probe-verified on 26.8.1 and 26.10.2).** Multi-MB
   values are fine: `:string` attributes of at least 16 MB and `:binary` attributes
   of at least 3 MB round-trip byte-exact. `:map` attributes ride the wire as a

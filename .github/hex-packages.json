@@ -68,6 +68,7 @@
       "lib/ash_arcadic/replicant/verifiers/validate_single_db_tenancy.ex",
       "lib/ash_arcadic/replicant/verifiers/validate_write_actions_authorized.ex",
       "lib/ash_arcadic/sparse_vector_index.ex",
+      "lib/ash_arcadic/stored_value_backfill.ex",
       "lib/ash_arcadic/telemetry.ex",
       "lib/ash_arcadic/transaction.ex",
       "lib/ash_arcadic/traversal_aggregate.ex",

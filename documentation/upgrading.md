@@ -7,7 +7,7 @@ error structs, the telemetry event names + metadata allowlist, and the config
 knobs. Breaking changes, if ever needed, ship as a new major with an entry
 here.
 
-## Unreleased
+## 1.5.x → 2.0.0
 
 Hybrid full-text arms now name a `full_text_index` declaration. To migrate an arm
 that used `{:fulltext, :body}`, declare `full_text_index :document_text, properties: [:body]`
@@ -15,6 +15,77 @@ in the resource's `arcade` block and change the arm to `{:fulltext, :document_te
 Keep the existing physical index over `body`. For a composite index, declare the properties
 in the same order as the physical index. If the host also pins `arcadic`, move its requirement
 to `~> 2.1`.
+
+### Stored attribute values
+
+2.0.0 dumps values through the declared Ash type before encoding them for ArcadeDB.
+Reads decode the wire representation and then load it through the same Ash type.
+The table describes stored properties for types whose native dump affects their wire form.
+NewTypes inherit these forms when they delegate the corresponding callbacks.
+
+| Type or storage class | 1.5.0 property | 2.0.0 property | Can the property alone distinguish the versions? |
+|---|---|---|---|
+| Non-nil `:term` | Binary input became base64 of the raw bytes. Temporal structs became ISO strings and decimals became normal decimal strings. Other terms used their JSON representation if the transport and server accepted it, including text for non-boolean atoms. | Base64 of the Erlang external term format, regardless of the input's type. | Non-string JSON is legacy, but JSON can lose information about the original term. A string can be legacy atom text, base64 of legacy raw bytes, or a 2.0.0 external term. |
+| Arrays of `:term`, including nested arrays | JSON list, with raw JSON encoding of its leaves. Binary leaves needed to be JSON text. | Each non-nil term leaf is base64 of its Erlang external term format. | A non-string leaf rules out 2.0.0. Text can overlap, and JSON can lose the original term's shape. |
+| Scalar `:binary` and `:url_encoded_binary` | Standard base64 of raw bytes. | Same standard base64. | Identical. These built-ins, including when used for ciphertext, need no rewrite. |
+| Arrays of `:binary` or `:url_encoded_binary`, including nested arrays | Raw text leaves in JSON lists. Bytes that could not be encoded as JSON text could not be written. | Standard base64 per binary leaf, recursively. | A non-base64 leaf rules out 2.0.0. Valid base64 can also be literal legacy text. |
+| Plain `:map` and map arrays | Canonical JSON text for a map, or per element of a one-dimensional array. Nested arrays passed through as raw JSON, which newer servers rejected if they contained maps. | Canonical JSON text per map, recursively through arrays. | A raw map differs from its encoded form. Canonical strings for unchanged maps are identical. |
+| `:map` with typed fields and `:struct` | The runtime map or the struct's Jason representation as JSON text, without embedded field dumps. A struct without an encoder could not be written. | Canonical JSON of a map with fields dumped to the Ash embedded format. For example, a `:binary` field becomes base64. | Both versions can store the same JSON text with different meanings for a typed field. |
+| `:keyword` | The non-empty keyword list contained tuples, which Jason cannot encode. An empty list could be stored as `[]`. | Canonical JSON text of a field map with embedded values. | Yes for an empty legacy list. A non-empty keyword with no stored value must be recovered from its source. |
+| `:tuple` | Jason cannot encode an Elixir tuple. A normal declared tuple value could not be stored. | Canonical JSON text of a named field map with embedded values. | There is no old property for a tuple whose write failed. |
+| `:union` | `Ash.Union`'s Jason encoder emitted the member's JSON value as text, without the union's storage discriminator. | Canonical JSON text of the embedded member in the declared storage shape, typically a `type`/`value` map or a map with the configured tag. | Sometimes. The old member can itself have the new map's shape, and the old wire value may have lost the member identity. |
+| `:atom` with boolean atoms | JSON booleans for `true` and `false`. Other non-nil atoms became text. | Text for every non-nil atom. | Yes for booleans. Other atoms have the same representation. |
+| `:vector` | A standard `Ash.Vector` struct had no Jason encoder, so the typed writer could not store it. Hosts may have written numeric lists directly. | A list of floats. | A manually written list may already have the current representation. |
+| Custom types, including custom NewTypes | The runtime value encoded according to its shape and storage class, without calling `dump_to_native/3`. | The declared native dump encoded according to the storage class, including custom embedded dumps inside composite types. | Type-dependent. A value from either format can be a valid value in the other. Custom binary types can change even when the scalar base64 encoding stays the same. |
+
+Missing and null properties need no rewrite. The backfill compares every selected non-null
+property against independently known values and fails closed when that evidence is missing
+or disagrees with the live value. For example, `["YWJj"]` can represent 1.5.0 bytes
+`"YWJj"` or 2.0.0 bytes `"abc"`. Reuse the same snapshot on retries and subsequent runs.
+
+1. Pause application and CDC writes. Keep a consistent backup and capture the old property
+   values keyed by `elementId(n)`, which ArcadeDB returns as a RID string. Keep evidence
+   scoped by database, resource, and tenant. For shapes that lost type information, obtain
+   the original typed values from the host's source of truth before changing versions.
+2. Upgrade the dependency, then run the backfill from trusted maintenance code before
+   resuming application traffic. For example, these two snapshot entries describe the
+   old property values of one record:
+
+   ```elixir
+   snapshot = %{
+     {"#12:7", :blobs} => {:legacy, ["YWJj"]},
+     {"#12:7", :payload} => {:ok, "YWJj", "abc"}
+   }
+
+   source = fn rid, attribute -> Map.get(snapshot, {rid, attribute}, :unknown) end
+   fields = [:blobs, :payload]
+   opts = [tenant: "east", batch_size: 100, source: source]
+
+   {:ok, %{scanned: 1, records: 1, properties: 2}} =
+     AshArcadic.StoredValueBackfill.run(MyApp.Document, fields, [dry_run?: true] ++ opts)
+
+   {:ok, %{scanned: 1, records: 1, properties: 2}} =
+     AshArcadic.StoredValueBackfill.run(MyApp.Document, fields, opts)
+
+   {:ok, %{scanned: 1, records: 0, properties: 0}} =
+     AshArcadic.StoredValueBackfill.run(MyApp.Document, fields, opts)
+   ```
+
+   In a larger migration, use an indexed snapshot lookup. `{:legacy, old_property}`
+   recovers numeric and boolean built-in term values (including in arrays) and raw text
+   in arrays of built-in binary types. Return `{:ok, old_property, typed_value}` for
+   other shapes, including custom NewTypes. For a row independently known to be current,
+   supply its known current property and typed value. Return `:unknown` when evidence is
+   unavailable. A dry run checks the same evidence and counts changes without writing.
+   `:source_required` means the evidence was missing or insufficient,
+   and `:source_mismatch` means the live value matched neither the supplied property nor
+   the expected 2.0.0 property.
+3. Run once per resource and per tenant for both `:attribute` and `:context` multitenancy.
+   Omit `:tenant` for a resource without multitenancy. Use `:context` when the resource's
+   client needs routing context. The tenant discriminator must keep its stored representation
+   across the upgrade. The backfill refuses to rewrite it. Each page commits independently,
+   so retry with the same snapshot if a later page fails. After verifying the counts and
+   reads through Ash, resume application and CDC writes.
 
 ## 1.4.x → 1.5.0
 

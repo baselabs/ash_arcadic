@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Backfill selected resource properties with `AshArcadic.StoredValueBackfill.run/3`.
+  It supports tenant-scoped batches, dry-run counts, and retries against the same snapshot.
+
 - Support `Ash.Query.lock(:for_update)` for HTTP record reads in a repeatable-read
   session, with a typed transaction conflict for retrying read-merge-write.
 
@@ -34,13 +37,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and use `{:fulltext, :document_text}` in the arm.
 - Native Ash storage is now used for writes and filters. Backfill non-nil `:term`
   properties and their NewType or array equivalents written by 1.5.0. Older
-  values lack the native Erlang term representation.
+  values lack the native Erlang term representation. Use `AshArcadic.StoredValueBackfill.run/3`.
 - Backfill 1.5.0 properties of type `{:array, :binary}` or
   `{:array, :url_encoded_binary}`, including nested arrays and NewType equivalents.
   Older array elements were written as raw text, while the new format decodes
   them as base64. Typed map fields, `:struct`, `:keyword`, `:tuple`, `:union`,
   and custom types need a backfill where the previous stored form differs from
-  their declared native or embedded representation.
+  their declared native or embedded representation. Boolean values stored as `:atom`
+  likewise move from JSON booleans to strings. See the [stored value upgrade
+  instructions](documentation/upgrading.md#stored-attribute-values) for the exact formats
+  and when the backfill needs the original typed value.
 
 ### Fixed
 

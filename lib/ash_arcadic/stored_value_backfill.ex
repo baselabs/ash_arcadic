@@ -1,0 +1,454 @@
+defmodule AshArcadic.StoredValueBackfill do
+  @moduledoc """
+  Rewrites selected 1.5.0 properties to the 2.0.0 Ash storage format.
+
+  This is a maintenance operation on an Ash resource, using its declared types,
+  tenant scope, and client. It reads raw properties because Ash actions load
+  records through the current format. The operation updates properties in place
+  without running actions, policies, or hooks. Call it from trusted host code
+  during a maintenance window with application and CDC writers paused.
+
+  Some 1.5.0 and 2.0.0 encodings overlap. Take a consistent backup or obtain
+  equivalent evidence before upgrading, and keep it for retries. Supply a
+  read-only `:source` function of the ArcadeDB element ID (a RID string in the
+  selected database) and the Ash attribute name. For a non-null property, it
+  returns one of:
+
+    * `{:ok, before, value}` — the exact previously stored JSON property and its
+      independently known, typed Ash value. For a record already written by
+      2.0.0, `before` can be its known current property.
+    * `{:legacy, before}` — the exact 1.5.0 property from the snapshot. The backfill
+      can recover numeric and boolean `:term` values, the corresponding term
+      arrays, and arrays of built-in `:binary` or `:url_encoded_binary` leaves
+      (including nested arrays). Other forms require the typed value.
+    * `:unknown` — the operation returns `{:error, :source_required}`.
+
+  Use the same evidence for each retry. The backfill first compares the live
+  value with the expected current encoding. If they are equal, it leaves the
+  property alone. Otherwise, it rewrites only when the live value exactly
+  matches the snapshot property. A source that guesses from live values can
+  mistake current bytes for legacy data.
+  """
+
+  alias Ash.Resource.Info, as: ResourceInfo
+  alias AshArcadic.Cast
+  alias AshArcadic.DataLayer
+  alias AshArcadic.DataLayer.Info
+  alias AshArcadic.Identifier
+  alias AshArcadic.Telemetry
+  alias AshArcadic.Transaction
+
+  @default_batch_size 200
+  @max_batch_size 1_000
+  @empty_counts %{scanned: 0, records: 0, properties: 0}
+
+  @type evidence :: {:ok, term(), term()} | {:legacy, term()} | :unknown
+  @type source :: (String.t(), atom() -> evidence())
+  @type counts :: %{
+          scanned: non_neg_integer(),
+          records: non_neg_integer(),
+          properties: non_neg_integer()
+        }
+  @type reason ::
+          :active_transaction
+          | :invalid_attribute
+          | :invalid_options
+          | :invalid_resource
+          | :invalid_response
+          | :invalid_route
+          | :invalid_value
+          | :read_failed
+          | :source_failed
+          | :source_mismatch
+          | :source_required
+          | :tenant_required
+          | :transaction_failed
+          | :unstable_tenant_storage
+          | :write_conflict
+          | :write_failed
+
+  @doc """
+  Backfills the named stored attributes of one resource on one connection route.
+
+    * `:source` is the required snapshot lookup described in the module docs.
+    * `:tenant` is required for both `:attribute` and `:context` resources.
+      Call once for each tenant. Attribute tenancy requires the discriminator to
+      have the same stored scalar representation in both versions.
+    * `:context` supplies context for `c:AshArcadic.Client.conn/1`. Defaults to `%{}`.
+    * `:batch_size` is the maximum records per page (1–1,000, default 200).
+    * `:dry_run?` counts records and properties that would change. Defaults to `false`.
+
+  Select only properties affected by the upgrade. Missing and null properties are
+  left alone. Skipped attributes and the tenant discriminator cannot be selected.
+  Scalar ciphertext stored as plain `:binary` has the same encoding in both versions.
+
+  On success, `:scanned` counts all records in scope and `:records` and
+  `:properties` count changes. If evidence is missing or mismatched, the page's
+  writes are refused. Each write page runs in its own transaction. Earlier
+  pages can already be committed and a lost commit response can leave that
+  page's outcome unknown. The operation returns value-free reason atoms.
+  Repeat with the same snapshot to resume safely. Run outside a transaction.
+  """
+  @spec run(Ash.Resource.t(), [atom()], keyword()) :: {:ok, counts()} | {:error, reason()}
+  def run(resource, fields, opts) do
+    with {:ok, settings} <- settings(opts),
+         :ok <- validate_resource(resource),
+         :ok <- outside_transaction(),
+         {:ok, attributes} <- attributes(resource, fields),
+         {:ok, label} <- label(resource) do
+      strategy = ResourceInfo.multitenancy_strategy(resource)
+      meta = %{resource: resource, multitenancy: strategy, batch_size: settings.batch_size}
+
+      Telemetry.span(:stored_value_backfill, meta, fn ->
+        result = migrate(resource, strategy, settings, label, attributes)
+        {result, %{result: Telemetry.result_tag(result)}}
+      end)
+    end
+  end
+
+  defp settings(opts) when is_list(opts) do
+    defaults = [
+      tenant: nil,
+      context: %{},
+      batch_size: @default_batch_size,
+      dry_run?: false,
+      source: nil
+    ]
+
+    with true <- Keyword.keyword?(opts),
+         {:ok, opts} <- Keyword.validate(opts, defaults),
+         true <- is_integer(opts[:batch_size]) and opts[:batch_size] in 1..@max_batch_size,
+         true <- is_boolean(opts[:dry_run?]) and is_map(opts[:context]) do
+      if is_function(opts[:source], 2), do: {:ok, Map.new(opts)}, else: {:error, :source_required}
+    else
+      _ -> {:error, :invalid_options}
+    end
+  end
+
+  defp settings(_), do: {:error, :invalid_options}
+
+  defp validate_resource(resource) when is_atom(resource) do
+    if ResourceInfo.resource?(resource) and ResourceInfo.data_layer(resource) == DataLayer,
+      do: :ok,
+      else: {:error, :invalid_resource}
+  end
+
+  defp validate_resource(_), do: {:error, :invalid_resource}
+
+  defp outside_transaction do
+    if Transaction.in_transaction?(), do: {:error, :active_transaction}, else: :ok
+  end
+
+  defp attributes(resource, [_ | _] = fields) do
+    props = Info.attribute_map(resource)
+    types = Info.attribute_types(resource)
+    discriminator = ResourceInfo.multitenancy_attribute(resource)
+
+    fields
+    |> Enum.uniq()
+    |> Enum.with_index()
+    |> Enum.reduce_while({:ok, []}, fn {field, index}, {:ok, acc} ->
+      with {:ok, prop} <- Map.fetch(props, field),
+           true <- field != discriminator do
+        attribute = {field, Identifier.validate!(prop), "value#{index}", Map.fetch!(types, field)}
+        {:cont, {:ok, [attribute | acc]}}
+      else
+        _ -> {:halt, {:error, :invalid_attribute}}
+      end
+    end)
+  rescue
+    _ -> {:error, :invalid_attribute}
+  end
+
+  defp attributes(_resource, _fields), do: {:error, :invalid_attribute}
+
+  defp label(resource) do
+    {:ok, Identifier.validate!(Info.label(resource))}
+  rescue
+    _ -> {:error, :invalid_resource}
+  end
+
+  defp migrate(resource, strategy, settings, label, attributes) do
+    with {:ok, conn, filter, params} <- route(resource, strategy, settings) do
+      projection =
+        Enum.map_join(attributes, ", ", fn {_, prop, key, _} -> "n.#{prop} AS #{key}" end)
+
+      selection =
+        "MATCH (n:#{label}) WHERE #{filter}($after IS NULL OR elementId(n) > $after) " <>
+          "RETURN elementId(n) AS rid, #{projection} ORDER BY rid LIMIT $batch_size"
+
+      update =
+        "UNWIND $rows AS r MATCH (n:#{label}) WHERE #{filter}elementId(n) = r.rid " <>
+          "SET n += r.props RETURN count(*) AS changed"
+
+      scan(conn, {selection, update, params}, attributes, settings, nil, @empty_counts)
+    end
+  end
+
+  defp route(resource, strategy, settings) do
+    with :ok <- require_tenant(strategy, settings.tenant),
+         changeset <- routing_changeset(resource, settings),
+         :ok <- require_tenant(strategy, changeset.to_tenant),
+         {:ok, filter, params} <- tenant_filter(resource, strategy, changeset),
+         {:ok, %Arcadic.Conn{session_id: nil} = conn} <-
+           DataLayer.write_conn(resource, changeset) do
+      {:ok, conn, filter, params}
+    else
+      {:ok, %Arcadic.Conn{}} ->
+        {:error, :active_transaction}
+
+      {:error, reason} when reason in [:tenant_required, :unstable_tenant_storage] ->
+        {:error, reason}
+
+      _ ->
+        {:error, :invalid_route}
+    end
+  rescue
+    _ -> {:error, :invalid_route}
+  catch
+    _, _ -> {:error, :invalid_route}
+  end
+
+  defp routing_changeset(resource, settings) do
+    resource
+    |> Ash.Changeset.new()
+    |> Ash.Changeset.set_tenant(settings.tenant)
+    |> Ash.Changeset.set_context(settings.context)
+  end
+
+  defp require_tenant(strategy, tenant) when strategy in [:attribute, :context] do
+    if tenant == false or blank?(tenant), do: {:error, :tenant_required}, else: :ok
+  end
+
+  defp require_tenant(_strategy, _tenant), do: :ok
+
+  defp tenant_filter(resource, :attribute, changeset) do
+    name = ResourceInfo.multitenancy_attribute(resource)
+    {type, constraints} = spec = Map.fetch!(Info.attribute_types(resource), name)
+    {m, f, a} = ResourceInfo.multitenancy_parse_attribute(resource)
+    parsed = apply(m, f, [changeset.to_tenant | a])
+    changeset = Ash.Changeset.force_change_attribute(changeset, name, parsed)
+    typed = Ash.Changeset.get_attribute(changeset, name)
+
+    # For scalar storage, 1.5.0 encoded the typed value directly. Composite
+    # and binary storage had additional rules and cannot scope this migration.
+    with true <- changeset.valid? and scalar_storage?(Ash.Type.storage_type(type, constraints)),
+         {:ok, old} when is_binary(old) or is_number(old) or is_boolean(old) <-
+           json_value(Cast.serialize_value(typed, nil)),
+         false <- blank?(old),
+         {:ok, new} <- json_value(Cast.serialize_value(typed, spec)),
+         true <- old === new do
+      field = "n.#{Identifier.validate!(name)}"
+      temporal = Cast.temporal_cypher_fn(type, constraints)
+      {:ok, tenant_predicate(field, temporal), %{"tenant" => new}}
+    else
+      _ -> {:error, :unstable_tenant_storage}
+    end
+  end
+
+  defp tenant_filter(_resource, _strategy, _changeset), do: {:ok, "", %{}}
+
+  defp tenant_predicate(field, nil), do: "#{field} = $tenant AND "
+
+  defp tenant_predicate(field, temporal),
+    do: "#{temporal}(#{field}) = #{temporal}($tenant) AND "
+
+  defp scalar_storage?({:array, _}), do: false
+  defp scalar_storage?(storage), do: storage not in [:map, :binary]
+
+  defp blank?(value) when is_binary(value), do: String.trim(value) == ""
+  defp blank?(value), do: is_nil(value)
+
+  defp scan(conn, statements, attributes, settings, cursor, counts) do
+    page = fn conn -> process_page(conn, statements, attributes, settings, cursor) end
+
+    with {:ok, last, scanned, updates} <- run_page(conn, page, settings.dry_run?) do
+      counts = add_counts(counts, scanned, updates)
+
+      if scanned < settings.batch_size do
+        {:ok, counts}
+      else
+        scan(conn, statements, attributes, settings, last, counts)
+      end
+    end
+  end
+
+  defp run_page(conn, page, true), do: page.(conn)
+
+  defp run_page(conn, page, false) do
+    opts =
+      if conn.transport == Arcadic.Transport.HTTP, do: [isolation: :repeatable_read], else: []
+
+    result =
+      Arcadic.transaction(
+        conn,
+        fn tx ->
+          case page.(tx) do
+            {:error, reason} -> Arcadic.rollback(tx, {__MODULE__, reason})
+            result -> result
+          end
+        end,
+        opts
+      )
+
+    case result do
+      {:ok, page_result} -> page_result
+      {:error, {__MODULE__, reason}} -> {:error, reason}
+      {:error, %Arcadic.Error{reason: :concurrent_modification}} -> {:error, :write_conflict}
+      {:error, _} -> {:error, :transaction_failed}
+    end
+  rescue
+    _ -> {:error, :transaction_failed}
+  end
+
+  defp process_page(conn, {selection, update, params}, attributes, settings, cursor) do
+    batch_size = settings.batch_size
+    read_params = Map.merge(params, %{"after" => cursor, "batch_size" => batch_size})
+
+    with {:ok, rows} <- read_page(conn, selection, read_params, batch_size),
+         {:ok, last, updates} <- plan_page(rows, attributes, settings.source, cursor),
+         :ok <- write_page(conn, update, params, updates, settings.dry_run?) do
+      {:ok, last, length(rows), updates}
+    end
+  end
+
+  defp read_page(conn, statement, params, batch_size) do
+    case DataLayer.gated_query(conn, statement, params) do
+      {:ok, rows} when is_list(rows) and length(rows) <= batch_size -> {:ok, rows}
+      {:ok, _} -> {:error, :invalid_response}
+      {:error, _} -> {:error, :read_failed}
+    end
+  end
+
+  defp plan_page(rows, attributes, source, cursor) do
+    Enum.reduce_while(rows, {:ok, cursor, []}, fn row, {:ok, previous_rid, updates} ->
+      case plan_row(row, attributes, source, previous_rid) do
+        {:ok, rid, %{"props" => props} = patch} when map_size(props) > 0 ->
+          {:cont, {:ok, rid, [patch | updates]}}
+
+        {:ok, rid, _patch} ->
+          {:cont, {:ok, rid, updates}}
+
+        {:error, _} = error ->
+          {:halt, error}
+      end
+    end)
+  end
+
+  defp plan_row(%{"rid" => rid} = row, attributes, source, cursor)
+       when is_binary(rid) and (is_nil(cursor) or rid > cursor) do
+    result =
+      Enum.reduce_while(attributes, {:ok, %{}}, fn {field, prop, key, spec}, {:ok, props} ->
+        case convert_property(Map.get(row, key), spec, source, rid, field) do
+          :unchanged -> {:cont, {:ok, props}}
+          {:ok, new} -> {:cont, {:ok, Map.put(props, prop, new)}}
+          {:error, _} = error -> {:halt, error}
+        end
+      end)
+
+    with {:ok, props} <- result do
+      {:ok, rid, %{"rid" => rid, "props" => props}}
+    end
+  end
+
+  defp plan_row(_row, _attributes, _source, _cursor), do: {:error, :invalid_response}
+
+  defp convert_property(nil, _spec, _source, _rid, _field), do: :unchanged
+
+  defp convert_property(current, spec, source, rid, field) do
+    convert(current, spec, source.(rid, field))
+  rescue
+    _ -> {:error, :source_failed}
+  catch
+    _, _ -> {:error, :source_failed}
+  end
+
+  @doc false
+  @spec convert(term(), {Ash.Type.t(), keyword()} | Ash.Type.t(), evidence()) ::
+          :unchanged | {:ok, term()} | {:error, reason()}
+  def convert(nil, _spec, _evidence), do: :unchanged
+  def convert(_current, _spec, :unknown), do: {:error, :source_required}
+
+  def convert(current, spec, {:legacy, before}) do
+    if legacy_value?(before, declared_type(spec)) do
+      convert(current, spec, {:ok, before, before})
+    else
+      {:error, :source_required}
+    end
+  end
+
+  def convert(current, spec, {:ok, before, value}) do
+    with {:ok, new} when not is_nil(new) <- json_value(Cast.serialize_value(value, spec)),
+         loaded <- Cast.load_value(new, spec),
+         {:ok, ^new} <- json_value(Cast.serialize_value(loaded, spec)) do
+      cond do
+        current === new -> :unchanged
+        current === before -> {:ok, new}
+        true -> {:error, :source_mismatch}
+      end
+    else
+      _ -> {:error, :invalid_value}
+    end
+  rescue
+    _ -> {:error, :invalid_value}
+  end
+
+  def convert(_current, _spec, _evidence), do: {:error, :source_failed}
+
+  defp declared_type({type, constraints}) when is_list(constraints), do: Ash.Type.get_type(type)
+  defp declared_type(type), do: Ash.Type.get_type(type)
+
+  defp legacy_value?(nil, _type), do: true
+
+  defp legacy_value?(value, Ash.Type.Term), do: is_number(value) or is_boolean(value)
+
+  defp legacy_value?(values, {:array, type}) when is_list(values),
+    do: Enum.all?(values, &legacy_array_element?(&1, type))
+
+  defp legacy_value?(_value, _type), do: false
+
+  defp legacy_array_element?(value, type)
+       when type in [Ash.Type.Binary, Ash.Type.UrlEncodedBinary] do
+    is_nil(value) or is_binary(value)
+  end
+
+  defp legacy_array_element?(value, type), do: legacy_value?(value, type)
+
+  defp json_value(value) do
+    with {:ok, json} <- Jason.encode(value), do: Jason.decode(json)
+  end
+
+  defp write_page(_conn, _statement, _params, _updates, true), do: :ok
+  defp write_page(_conn, _statement, _params, [], false), do: :ok
+
+  defp write_page(conn, statement, params, updates, false) do
+    expected = length(updates)
+
+    case DataLayer.write_command(conn, statement, Map.put(params, "rows", updates)) do
+      {:ok, [%{"changed" => ^expected}]} ->
+        :ok
+
+      {:ok, [%{"changed" => changed}]} when is_integer(changed) and changed < expected ->
+        {:error, :write_conflict}
+
+      {:ok, _} ->
+        {:error, :invalid_response}
+
+      {:error, %Arcadic.Error{reason: :concurrent_modification}} ->
+        {:error, :write_conflict}
+
+      {:error, _} ->
+        {:error, :write_failed}
+    end
+  end
+
+  defp add_counts(counts, scanned, updates) do
+    changes = Enum.sum_by(updates, &map_size(&1["props"]))
+
+    %{
+      scanned: counts.scanned + scanned,
+      records: counts.records + length(updates),
+      properties: counts.properties + changes
+    }
+  end
+end
