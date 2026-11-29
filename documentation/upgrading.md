@@ -1,11 +1,10 @@
 # Upgrading
 
-AshArcadic follows [Semantic Versioning](https://semver.org). A `1.x` release
+AshArcadic follows [Semantic Versioning](https://semver.org). Within a major version, a release
 is a compatibility commitment for the documented surface: the `arcade do … end`
 / `replicant do … end` DSL options, the `AshArcadic.Client` behaviour, the
 error structs, the telemetry event names + metadata allowlist, and the config
-knobs. Breaking changes, if ever needed, ship as a new major with an entry
-here.
+knobs. Breaking changes ship as a new major with an entry here.
 
 ## 1.5.x → 2.0.0
 

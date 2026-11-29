@@ -13,8 +13,8 @@ enforced **Ash-natively**. It executes through the
 [`arcadic`](https://github.com/baselabs/arcadic) client (the transport — the
 "`postgrex` of ArcadeDB").
 
-> **Status: released.** `v1.5.0` is on Hex — `{:ash_arcadic, "~> 1.5"}`. The full
-> capabilities roadmap has shipped, plus an optional Postgres→ArcadeDB CDC sink (884
+> **Status: released.** `v2.0.0` is on Hex — `{:ash_arcadic, "~> 2.0"}`. The full
+> capabilities roadmap has shipped, plus an optional Postgres→ArcadeDB CDC sink (920
 > tests incl. live integration against ArcadeDB 26.11.1, and daily against the latest
 > ArcadeDB image; dialyzer clean). Working rules
 > for contributors are in
@@ -82,7 +82,7 @@ Add `ash_arcadic` (and `ash`) to your deps:
 def deps do
   [
     {:ash, ">= 3.38.1 and < 4.0.0-0"},
-    {:ash_arcadic, "~> 1.5"}
+    {:ash_arcadic, "~> 2.0"}
   ]
 end
 ```
