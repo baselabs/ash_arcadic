@@ -1006,9 +1006,9 @@ the initial surface.
   tenant space). ArcadeDB `CONTAINS`/`STARTS WITH`/`ENDS WITH` are case-sensitive (a
   `:ci_string` attribute's case-insensitive semantics are not preserved).
 
-[Unreleased]: https://github.com/baselabs/ash_arcadic/compare/v2.1.0...HEAD
-[2.1.0]: https://github.com/baselabs/ash_arcadic/compare/v2.0.0...v2.1.0
-[2.0.0]: https://github.com/baselabs/ash_arcadic/compare/v1.5.0...v2.0.0
+[Unreleased]: https://github.com/baselabs/ash_arcadic/compare/baselabs_ash_arcadic-v2.1.0...HEAD
+[2.1.0]: https://github.com/baselabs/ash_arcadic/compare/baselabs_ash_arcadic-v2.0.0...baselabs_ash_arcadic-v2.1.0
+[2.0.0]: https://github.com/baselabs/ash_arcadic/compare/v1.5.0...baselabs_ash_arcadic-v2.0.0
 [1.5.0]: https://github.com/baselabs/ash_arcadic/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/baselabs/ash_arcadic/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/baselabs/ash_arcadic/compare/v1.2.3...v1.3.0
