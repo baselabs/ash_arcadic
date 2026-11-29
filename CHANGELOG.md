@@ -7,12 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-11-29
+
 ### Changed
 
 - The optional CDC sink accepts Replicant 2 as well as 1.6 (`>= 1.6.0 and < 3.0.0-0`); the
   lock moves to Replicant 2.0.0. The Replicant sink API the sink uses is unchanged between
   them. Replicant 2 supports PostgreSQL 15 through 19 and removes the wal2json decoder; see
-  the [CDC upgrade instructions](documentation/upgrading.md#unreleased) before a host moves.
+  the [CDC upgrade instructions](documentation/upgrading.md) before a host moves.
 
 ## [2.0.0] - 2026-11-29
 
@@ -1004,7 +1006,8 @@ the initial surface.
   tenant space). ArcadeDB `CONTAINS`/`STARTS WITH`/`ENDS WITH` are case-sensitive (a
   `:ci_string` attribute's case-insensitive semantics are not preserved).
 
-[Unreleased]: https://github.com/baselabs/ash_arcadic/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/baselabs/ash_arcadic/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/baselabs/ash_arcadic/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/baselabs/ash_arcadic/compare/v1.5.0...v2.0.0
 [1.5.0]: https://github.com/baselabs/ash_arcadic/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/baselabs/ash_arcadic/compare/v1.3.0...v1.4.0

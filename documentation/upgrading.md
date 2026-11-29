@@ -6,7 +6,7 @@ is a compatibility commitment for the documented surface: the `arcade do … end
 error structs, the telemetry event names + metadata allowlist, and the config
 knobs. Breaking changes ship as a new major with an entry here.
 
-## Unreleased
+## 2.0.x → 2.1.0
 
 The optional CDC sink now accepts Replicant 2 as well as 1.6. A host can stay on
 Replicant 1.6; nothing changes for it. To move a CDC host to Replicant 2:
