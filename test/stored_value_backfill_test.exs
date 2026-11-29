@@ -78,6 +78,7 @@ defmodule AshArcadic.StoredValueBackfillTest do
     assert_conversion({:tuple, @fields}, old, {:ok, old, {"abc"}}, ~s({"body":"YWJj"}))
 
     union = %Ash.Union{type: :text, value: "abc"}
+
     assert_conversion(
       {:union, @union},
       ~s("abc"),
