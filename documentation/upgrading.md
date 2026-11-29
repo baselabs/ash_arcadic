@@ -8,14 +8,15 @@ knobs. Breaking changes ship as a new major with an entry here.
 
 ## Unreleased
 
-For hosts using the CDC sink:
+The optional CDC sink now accepts Replicant 2 as well as 1.6. A host can stay on
+Replicant 1.6; nothing changes for it. To move a CDC host to Replicant 2:
 
 1. Verify that the PostgreSQL source runs major version 15 through 19. Replicant 2
    refuses other versions before creating a replication slot.
 2. If the host calls Replicant directly with `decoder: :wal2json`, migrate the slot
    and checkpoint using the [Replicant migration guide][replicant-wal2json-migration].
    `AshArcadic.Replicant.Pipeline` uses pgoutput.
-3. Move the host's Replicant dependency requirement to `~> 2.0`. In the host project,
+3. Move the host's own Replicant requirement to `~> 2.0`. In the host project,
    update the lock and compile:
 
    ```console

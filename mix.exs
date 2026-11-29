@@ -52,7 +52,7 @@ defmodule AshArcadic.MixProject do
       # The CDC transport for the optional `AshArcadic.Replicant.*` sink. `optional: true`
       # so non-CDC hosts don't pull it (nor its Postgrex replication deps); a host that
       # uses the sink adds `replicant` to its own deps.
-      {:replicant, "~> 2.0", optional: true},
+      {:replicant, ">= 1.6.0 and < 3.0.0-0", optional: true},
       # CVE floor for a transitive dependency (a library's mix.lock does not govern consumers'
       # resolution): db_connection, reached only through replicant's Postgrex, must be 2.10.3
       # or later, which closes EEF-CVE-2026-133555 (code execution via the :log option of

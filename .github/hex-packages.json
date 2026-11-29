@@ -105,7 +105,7 @@
       "replicant": {
         "app": "replicant",
         "optional": true,
-        "requirement": "~> 2.0",
+        "requirement": ">= 1.6.0 and < 3.0.0-0",
         "repository": "hexpm"
       },
       "simple_sat": {
