@@ -32,6 +32,12 @@ Handle `AshArcadic.Errors.BackendFailed` under `Ash.Error.Unknown` for operation
 failures that previously appeared under `Ash.Error.Invalid`. Malformed stored
 values are reported through the action's error result.
 
+## Context tenants
+
+A resource with `:context` multitenancy rejects a `nil` or empty tenant before it
+calls `tenant_database`. Reads and query-scoped writes return Ash's tenant-required
+error instead of reaching the database. Set a tenant on every such action.
+
 ## Option validation
 
 Vector search preparations, edge changes, traversal relationships, and the CDC
