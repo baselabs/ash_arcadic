@@ -4,6 +4,8 @@
 
 defmodule AshArcadic.DataLayer.EdgeDslTest do
   use ExUnit.Case, async: true
+  import Spark.Test, only: [assert_dsl_error: 2]
+
   alias AshArcadic.DataLayer.Info
   alias AshArcadic.Test.EdgeAttrPerson
 
@@ -15,6 +17,27 @@ defmodule AshArcadic.DataLayer.EdgeDslTest do
     assert edge.destination == EdgeAttrPerson
     assert edge.properties == [:since]
     assert edge.multiple? == false
+  end
+
+  test "two edge declarations with the same name are rejected" do
+    assert_dsl_error %Spark.Error.DslError{path: [:arcade, :friends]} do
+      defmodule DuplicateEdges do
+        use Ash.Resource,
+          domain: AshArcadic.Test.Domain,
+          validate_domain_inclusion?: false,
+          data_layer: AshArcadic.DataLayer
+
+        arcade do
+          client(AshArcadic.Test.MockClient)
+          edge :friends, label: :KNOWS, destination: EdgeAttrPerson
+          edge :friends, label: :FOLLOWS, destination: EdgeAttrPerson
+        end
+
+        attributes do
+          uuid_primary_key :id
+        end
+      end
+    end
   end
 
   test "Info.edges/1 is [] for a resource with no edges" do

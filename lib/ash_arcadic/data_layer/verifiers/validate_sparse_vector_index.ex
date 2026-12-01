@@ -41,47 +41,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSparseVectorIndex do
     attrs = Verifier.get_entities(dsl_state, [:attributes])
     by_name = Map.new(attrs, &{&1.name, &1})
 
-    other_names =
-      dsl_state
-      |> Verifier.get_entities([:arcade])
-      |> Enum.filter(
-        &(is_struct(&1, AshArcadic.VectorIndex) or is_struct(&1, AshArcadic.FullTextIndex))
-      )
-      |> Enum.map(& &1.name)
-
-    with :ok <- unique_names(module, sparse, other_names) do
-      each_index(module, sparse, by_name, skip, sensitive)
-    end
-  end
-
-  defp unique_names(module, sparse, other_names) do
-    sparse_names = Enum.map(sparse, & &1.name)
-
-    dup_sparse =
-      sparse_names
-      |> Enum.frequencies()
-      |> Enum.filter(fn {_name, count} -> count > 1 end)
-      |> Enum.map(&elem(&1, 0))
-
-    collide = sparse_names |> Enum.uniq() |> Enum.filter(&(&1 in other_names))
-
-    cond do
-      dup_sparse != [] ->
-        fail(
-          module,
-          "duplicate `sparse_vector_index` name(s) #{inspect(dup_sparse)}; each must be unique."
-        )
-
-      collide != [] ->
-        fail(
-          module,
-          "`sparse_vector_index` name(s) #{inspect(collide)} collide with a `vector_index` or " <>
-            "`full_text_index`; index names must be unique across all kinds."
-        )
-
-      true ->
-        :ok
-    end
+    each_index(module, sparse, by_name, skip, sensitive)
   end
 
   defp each_index(module, sparse, by_name, skip, sensitive) do

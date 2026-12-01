@@ -60,7 +60,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateFullTextIndexTest do
           {DenseCollision, quote(do: vector_index(:embedding, dimensions: 3))}
         ] do
       error =
-        assert_dsl_error %Spark.Error.DslError{path: [:arcade, :full_text_index]} do
+        assert_dsl_error %Spark.Error.DslError{path: [:arcade, :embedding]} do
           define_resource(
             Module.concat(__MODULE__, suffix),
             quote do
@@ -70,25 +70,23 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateFullTextIndexTest do
           )
         end
 
-      assert error.message =~ "duplicate name"
+      assert error.message =~ "duplicate" or error.message =~ "index names must be unique"
     end
   end
 
-  test "both verifiers reject a name shared between sparse and full-text indexes" do
-    for kind <- [:full_text_index, :sparse_vector_index] do
-      error =
-        assert_dsl_error %Spark.Error.DslError{path: [:arcade, ^kind]} do
-          define_resource(
-            Module.concat(__MODULE__, kind),
-            quote do
-              sparse_vector_index :shared, tokens: :tokens, weights: :embedding
-              full_text_index :shared, properties: [:body]
-            end
-          )
-        end
+  test "sparse and full-text indexes cannot share a name" do
+    error =
+      assert_dsl_error %Spark.Error.DslError{path: [:arcade, :shared]} do
+        define_resource(
+          Module.concat(__MODULE__, SharedName),
+          quote do
+            sparse_vector_index :shared, tokens: :tokens, weights: :embedding
+            full_text_index :shared, properties: [:body]
+          end
+        )
+      end
 
-      assert error.message =~ "index names must be unique"
-    end
+    assert error.message =~ "index names must be unique"
   end
 
   defp define_resource(module, indexes) do

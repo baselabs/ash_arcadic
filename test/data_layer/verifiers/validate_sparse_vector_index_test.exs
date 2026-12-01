@@ -158,9 +158,9 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSparseVectorIndexTest do
     assert err.message =~ "DISTINCT"
   end
 
-  test "V4: a sparse name duplicating another sparse name fails closed" do
+  test "duplicate sparse index names are rejected" do
     err =
-      assert_dsl_error %Spark.Error.DslError{path: [:arcade, :sparse_vector_index]} do
+      assert_dsl_error %Spark.Error.DslError{path: [:arcade, :sp]} do
         defmodule Elixir.AshArcadic.Test.SpVecDup do
           use Ash.Resource,
             domain: AshArcadic.Test.Domain,
@@ -186,9 +186,9 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSparseVectorIndexTest do
     assert err.message =~ "duplicate"
   end
 
-  test "V4: a sparse name colliding with a dense vector_index name fails closed" do
+  test "sparse and dense indexes cannot share a name" do
     err =
-      assert_dsl_error %Spark.Error.DslError{path: [:arcade, :sparse_vector_index]} do
+      assert_dsl_error %Spark.Error.DslError{path: [:arcade, :embedding]} do
         defmodule Elixir.AshArcadic.Test.SpVecDenseCollide do
           use Ash.Resource,
             domain: AshArcadic.Test.Domain,
@@ -210,7 +210,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSparseVectorIndexTest do
         end
       end
 
-    assert err.message =~ "collide" or err.message =~ "duplicate"
+    assert err.message =~ "index names must be unique"
   end
 
   test "the failure message is value-free (attribute NAME only, no value)" do

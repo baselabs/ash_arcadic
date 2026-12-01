@@ -55,6 +55,7 @@ defmodule AshArcadic.DataLayer do
     describe: "Defines an edge mapping from this vertex to a destination resource.",
     args: [:name],
     target: AshArcadic.Edge,
+    identifier: :name,
     schema: [
       name: [
         type: :atom,
@@ -101,6 +102,7 @@ defmodule AshArcadic.DataLayer do
       "Declares a dense vector index on an attribute (metadata only — the host creates the index).",
     args: [:name],
     target: AshArcadic.VectorIndex,
+    identifier: :name,
     schema: [
       name: [
         type: :atom,
@@ -126,6 +128,7 @@ defmodule AshArcadic.DataLayer do
       "Declares a sparse vector index over a (tokens, weights) attribute pair (metadata only — the host creates the index).",
     args: [:name],
     target: AshArcadic.SparseVectorIndex,
+    identifier: :name,
     schema: [
       name: [
         type: :atom,
@@ -151,6 +154,7 @@ defmodule AshArcadic.DataLayer do
       "Declares a full-text index over ordered string properties (metadata only — the host creates the index).",
     args: [:name],
     target: AshArcadic.FullTextIndex,
+    identifier: :name,
     schema: [
       name: [
         type: :atom,
@@ -238,7 +242,8 @@ defmodule AshArcadic.DataLayer do
       AshArcadic.DataLayer.Verifiers.ValidateRelationshipFk,
       AshArcadic.DataLayer.Verifiers.ValidateVectorIndex,
       AshArcadic.DataLayer.Verifiers.ValidateSparseVectorIndex,
-      AshArcadic.DataLayer.Verifiers.ValidateFullTextIndex
+      AshArcadic.DataLayer.Verifiers.ValidateFullTextIndex,
+      AshArcadic.DataLayer.Verifiers.ValidateSearchIndexNames
     ]
 
   # === Capability matrix (read + write + query-building) ===

@@ -130,9 +130,9 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateVectorIndexTest do
     assert err.message =~ "array-typed"
   end
 
-  test "V4: duplicate vector_index names fail closed" do
+  test "duplicate dense index names are rejected" do
     err =
-      assert_dsl_error %Spark.Error.DslError{path: [:arcade, :vector_index]} do
+      assert_dsl_error %Spark.Error.DslError{path: [:arcade, :embedding]} do
         defmodule Elixir.AshArcadic.Test.VecDup do
           use Ash.Resource,
             domain: AshArcadic.Test.Domain,

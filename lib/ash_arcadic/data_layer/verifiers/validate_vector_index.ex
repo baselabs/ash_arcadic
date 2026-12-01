@@ -42,30 +42,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateVectorIndex do
     attrs = Verifier.get_entities(dsl_state, [:attributes])
     by_name = Map.new(attrs, &{&1.name, &1})
 
-    with :ok <- unique_names(module, indexes) do
-      each_index(module, indexes, by_name, skip, sensitive)
-    end
-  end
-
-  defp unique_names(module, indexes) do
-    dups =
-      indexes
-      |> Enum.frequencies_by(& &1.name)
-      |> Enum.filter(fn {_name, count} -> count > 1 end)
-      |> Enum.map(&elem(&1, 0))
-
-    case dups do
-      [] ->
-        :ok
-
-      names ->
-        {:error,
-         DslError.exception(
-           module: module,
-           path: [:arcade, :vector_index],
-           message: "duplicate `vector_index` name(s) #{inspect(names)}; each must be unique."
-         )}
-    end
+    each_index(module, indexes, by_name, skip, sensitive)
   end
 
   defp each_index(module, indexes, by_name, skip, sensitive) do
