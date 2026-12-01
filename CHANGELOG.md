@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use the changeset timeout for query-scoped updates and deletes.
 - **Breaking:** Reject duplicate edge names and use Spark's uniqueness checks for declarations
   of each search index kind.
+- **Breaking:** Apply the runtime identifier rules to resource and edge labels at their
+  DSL declarations.
 - Adopt Ash's `mix check` tooling and REUSE licensing.
 
 ## [2.1.0] - 2026-11-29

@@ -16,19 +16,13 @@ defmodule AshArcadic.DataLayer.Transformers.EnsureLabelled do
   def before?(_), do: false
 
   def transform(dsl_state) do
-    label = Tx.get_option(dsl_state, [:arcade], :label)
+    case Tx.fetch_option(dsl_state, [:arcade], :label) do
+      {:ok, _label} ->
+        {:ok, dsl_state}
 
-    if label do
-      {:ok, dsl_state}
-    else
-      module = Tx.get_persisted(dsl_state, :module)
-
-      default =
-        module
-        |> Module.split()
-        |> List.last()
-
-      {:ok, Tx.set_option(dsl_state, [:arcade], :label, default)}
+      :error ->
+        label = dsl_state |> Tx.get_persisted(:module) |> Module.split() |> List.last()
+        {:ok, Tx.set_option(dsl_state, [:arcade], :label, label)}
     end
   end
 end

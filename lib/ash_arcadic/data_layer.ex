@@ -60,12 +60,12 @@ defmodule AshArcadic.DataLayer do
       name: [
         type: :atom,
         required: true,
-        doc: "Edge name (referenced by CreateEdge/DestroyEdge `edge:`)."
+        doc: "Unique edge name (referenced by CreateEdge/DestroyEdge `edge:`)."
       ],
       label: [
         type: :atom,
         required: true,
-        doc: "Edge label in the graph (a valid Arcadic.Identifier)."
+        doc: "Edge label in the graph (a valid ArcadeDB identifier, given as a non-boolean atom)."
       ],
       direction: [
         type: {:one_of, [:outgoing, :incoming, :both]},

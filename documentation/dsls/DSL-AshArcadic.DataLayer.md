@@ -74,12 +74,12 @@ Defines an edge mapping from this vertex to a destination resource.
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`name`](#arcade-edge-name){: #arcade-edge-name .spark-required} | `atom` |  | Edge name (referenced by CreateEdge/DestroyEdge `edge:`). |
+| [`name`](#arcade-edge-name){: #arcade-edge-name .spark-required} | `atom` |  | Unique edge name (referenced by CreateEdge/DestroyEdge `edge:`). |
 ### Options
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`label`](#arcade-edge-label){: #arcade-edge-label .spark-required} | `atom` |  | Edge label in the graph (a valid Arcadic.Identifier). |
+| [`label`](#arcade-edge-label){: #arcade-edge-label .spark-required} | `atom` |  | Edge label in the graph (a valid ArcadeDB identifier, given as a non-boolean atom). |
 | [`destination`](#arcade-edge-destination){: #arcade-edge-destination .spark-required} | `atom` |  | Destination resource module (single-attribute PK). |
 | [`direction`](#arcade-edge-direction){: #arcade-edge-direction } | `:outgoing \| :incoming \| :both` | `:outgoing` | Edge direction. |
 | [`properties`](#arcade-edge-properties){: #arcade-edge-properties } | `list(atom)` | `[]` | Edge property keys, set from same-named declared action arguments. |

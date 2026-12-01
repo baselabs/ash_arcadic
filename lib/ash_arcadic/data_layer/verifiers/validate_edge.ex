@@ -12,6 +12,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateEdge do
   """
   use Spark.Dsl.Verifier
 
+  alias AshArcadic.Identifier
   alias Spark.Dsl.Verifier
   alias Spark.Error.DslError
 
@@ -31,6 +32,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateEdge do
             DslError.exception(
               module: Verifier.get_persisted(dsl_state, :module),
               path: [:arcade, :edge, edge.name],
+              location: Spark.Dsl.Entity.anno(edge),
               message: message
             )}}
       end
@@ -38,14 +40,12 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateEdge do
   end
 
   defp validate(edge) do
-    case Enum.find([edge.label | edge.properties], &(not valid_identifier?(&1))) do
-      nil ->
-        validate_identity(edge)
-
-      bad ->
-        {:error,
-         "edge #{inspect(edge.name)} has an invalid ArcadeDB identifier #{inspect(bad)}. " <>
-           "Must start with a letter, then letters/digits/underscores, ≤128 bytes."}
+    if Enum.all?([edge.label | edge.properties], &Identifier.valid?/1) do
+      validate_identity(edge)
+    else
+      {:error,
+       "edge #{inspect(edge.name)} has an invalid ArcadeDB identifier. " <>
+         "Must start with a letter, then letters/digits/underscores, ≤128 bytes."}
     end
   end
 
@@ -60,7 +60,4 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateEdge do
        "edge identity must list distinct declared properties and requires multiple? false"}
     end
   end
-
-  defp valid_identifier?(atom) when is_atom(atom),
-    do: Arcadic.Identifier.valid?(Atom.to_string(atom))
 end

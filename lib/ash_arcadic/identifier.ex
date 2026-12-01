@@ -13,6 +13,13 @@ defmodule AshArcadic.Identifier do
   string (AGENTS.md Rules 1 & 4).
   """
 
+  @doc "Whether the atom or string is a valid ArcadeDB identifier."
+  def valid?(name) when is_atom(name) and name not in [nil, true, false],
+    do: Arcadic.Identifier.valid?(Atom.to_string(name))
+
+  def valid?(name) when is_binary(name), do: Arcadic.Identifier.valid?(name)
+  def valid?(_name), do: false
+
   @doc """
   Returns the identifier as a string, or raises a value-free `ArgumentError`.
 
@@ -24,18 +31,9 @@ defmodule AshArcadic.Identifier do
   runtime value.
   """
   @spec validate!(atom() | String.t()) :: String.t()
-  def validate!(name) when is_nil(name) or is_boolean(name), do: raise_invalid!()
-
-  def validate!(name) when is_atom(name), do: validate!(Atom.to_string(name))
-
-  def validate!(name) when is_binary(name) do
-    case Arcadic.Identifier.validate(name) do
-      :ok -> name
-      {:error, :invalid_identifier} -> raise_invalid!()
-    end
+  def validate!(name) do
+    if valid?(name), do: to_string(name), else: raise_invalid!()
   end
-
-  def validate!(_other), do: raise_invalid!()
 
   @spec raise_invalid!() :: no_return()
   defp raise_invalid!, do: raise(ArgumentError, "invalid ArcadeDB identifier (value redacted)")
