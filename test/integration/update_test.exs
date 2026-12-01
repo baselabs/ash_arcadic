@@ -21,10 +21,6 @@ defmodule AshArcadic.Integration.UpdateTest do
 
   defp create(attrs), do: CrudPerson |> Ash.Changeset.for_create(:create, attrs) |> Ash.create!()
 
-  defp stale_record?(%Ash.Error.Changes.StaleRecord{}), do: true
-  defp stale_record?(%{errors: errors}), do: Enum.any?(errors, &stale_record?/1)
-  defp stale_record?(_), do: false
-
   defp update_failed?(%AshArcadic.Errors.BackendFailed{}), do: true
   defp update_failed?(%{errors: errors}), do: Enum.any?(errors, &update_failed?/1)
   defp update_failed?(_), do: false
@@ -53,8 +49,8 @@ defmodule AshArcadic.Integration.UpdateTest do
     p = create(%{id: "s1", name: "A"})
     Arcadic.command!(admin, "MATCH (n:CrudPerson {id:$id}) DETACH DELETE n", %{"id" => "s1"})
 
-    {:error, error} = p |> Ash.Changeset.for_update(:update, %{name: "B"}) |> Ash.update()
-    assert stale_record?(error)
+    assert {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Changes.StaleRecord{} | _]}} =
+             p |> Ash.Changeset.for_update(:update, %{name: "B"}) |> Ash.update()
   end
 
   test "TRIPWIRE: an update matching 2+ rows for one PK fails closed as BackendFailed (never picks one)",
