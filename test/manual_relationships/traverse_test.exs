@@ -5,6 +5,7 @@
 defmodule AshArcadic.ManualRelationships.TraverseTest do
   use ExUnit.Case, async: true
 
+  alias Ash.Resource.Info, as: ResourceInfo
   alias AshArcadic.ManualRelationships.Traverse
 
   defmodule IntegerTenantNode do
@@ -294,7 +295,7 @@ defmodule AshArcadic.ManualRelationships.TraverseTest do
     end
 
     test "traversal returns a redacted invalid-attribute error for an undumpable tenant" do
-      relationship = Ash.Resource.Info.relationship(IntegerTenantNode, :descendants)
+      relationship = ResourceInfo.relationship(IntegerTenantNode, :descendants)
 
       context = %Ash.Resource.ManualRelationship.Context{
         relationship: relationship,

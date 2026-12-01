@@ -5,6 +5,7 @@
 defmodule AshArcadic.DataLayer.SkeletonTest do
   use ExUnit.Case, async: true
   alias AshArcadic.DataLayer.Info
+  alias Spark.Dsl.Extension
 
   test "a resource using AshArcadic.DataLayer compiles and exposes its DSL" do
     assert Info.client(AshArcadic.Test.Basic) == AshArcadic.Test.MockClient
@@ -33,10 +34,10 @@ defmodule AshArcadic.DataLayer.SkeletonTest do
     resource = AshArcadic.Test.RelPost
 
     assert {:ok, %{author_id: "author_id"} = properties} =
-             Spark.Dsl.Extension.fetch_persisted(resource, :ash_arcadic_attribute_map)
+             Extension.fetch_persisted(resource, :ash_arcadic_attribute_map)
 
     assert {:ok, %{author_id: {Ash.Type.String, _}} = types} =
-             Spark.Dsl.Extension.fetch_persisted(resource, :ash_arcadic_attribute_types)
+             Extension.fetch_persisted(resource, :ash_arcadic_attribute_types)
 
     assert Info.attribute_map(resource) == properties
     assert Info.attribute_types(resource) == types

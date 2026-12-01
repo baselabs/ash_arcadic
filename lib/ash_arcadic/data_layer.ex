@@ -34,7 +34,9 @@ defmodule AshArcadic.DataLayer do
 
   alias Ash.Actions.Helpers.Bulk, as: BulkHelpers
   alias Ash.Actions.Sort
+  alias Ash.Error.Changes.InvalidChanges
   alias Ash.Error.Changes.StaleRecord
+  alias Ash.Error.Invalid.TenantRequired
   alias AshArcadic.Cast
   alias AshArcadic.DataLayer.Info
   alias AshArcadic.Errors.BackendFailed
@@ -3424,6 +3426,7 @@ defmodule AshArcadic.DataLayer do
       :attribute ->
         attr = Ash.Resource.Info.multitenancy_attribute(resource)
         {m, f, a} = Ash.Resource.Info.multitenancy_parse_attribute(resource)
+
         value =
           Cast.serialize_value(apply(m, f, [tenant | a]), Info.attribute_types(resource)[attr])
 
@@ -3854,7 +3857,7 @@ defmodule AshArcadic.DataLayer do
     do: QueryFailed.exception(query: "ArcadeDB read query", reason: reason)
 
   defp tenant_required(resource),
-    do: {:error, Ash.Error.Invalid.TenantRequired.exception(resource: resource)}
+    do: {:error, TenantRequired.exception(resource: resource)}
 
   defp read_conn_error_reason(:transaction_required),
     do: "for_update requires an active Ash transaction"
@@ -3917,7 +3920,7 @@ defmodule AshArcadic.DataLayer do
 
   def write_request_error(_operation, %Arcadic.Error{reason: reason} = error)
       when reason in [:invalid_params, :duplicate_key] do
-    {:error, Ash.Error.Changes.InvalidChanges.exception(message: redact_db_error(error))}
+    {:error, InvalidChanges.exception(message: redact_db_error(error))}
   end
 
   def write_request_error(operation, error),

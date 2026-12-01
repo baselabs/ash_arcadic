@@ -13,6 +13,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateEdge do
   use Spark.Dsl.Verifier
 
   alias AshArcadic.Identifier
+  alias Spark.Dsl.Entity
   alias Spark.Dsl.Verifier
   alias Spark.Error.DslError
 
@@ -32,7 +33,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateEdge do
             DslError.exception(
               module: Verifier.get_persisted(dsl_state, :module),
               path: [:arcade, :edge, edge.name],
-              location: Spark.Dsl.Entity.anno(edge),
+              location: Entity.anno(edge),
               message: message
             )}}
       end

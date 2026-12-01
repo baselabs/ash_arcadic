@@ -7,6 +7,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSearchIndexNames do
   use Spark.Dsl.Verifier
 
   alias AshArcadic.{FullTextIndex, SparseVectorIndex, VectorIndex}
+  alias Spark.Dsl.Entity
   alias Spark.Dsl.Verifier
   alias Spark.Error.DslError
 
@@ -32,7 +33,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSearchIndexNames do
           DslError.exception(
             module: Verifier.get_persisted(dsl_state, :module),
             path: [:arcade, name],
-            location: Spark.Dsl.Entity.anno(index),
+            location: Entity.anno(index),
             message: "search index names must be unique across all kinds"
           )}}
 

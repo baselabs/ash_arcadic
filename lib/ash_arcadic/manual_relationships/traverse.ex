@@ -57,6 +57,7 @@ defmodule AshArcadic.ManualRelationships.Traverse do
   @behaviour Ash.Resource.ManualRelationship
 
   alias Ash.Error.Changes.InvalidAttribute
+  alias Ash.Error.Invalid.TenantRequired
   alias Ash.Resource.ManualRelationship.Context
   alias AshArcadic.Cast
   alias AshArcadic.DataLayer
@@ -380,10 +381,11 @@ defmodule AshArcadic.ManualRelationships.Traverse do
     with {:ok, database} <- resolve_database(source, context.tenant),
          {:ok, tenant_attr, tenant} <- resolve_tenant(source, dest, context.tenant),
          {:ok, dest_pk} <- resolve_dest_pk(dest),
-         {:ok, conn} <- resolve_conn(source, database, context),
-         src_pkey = Ash.Resource.Info.primary_key(source),
-         src_types = Info.attribute_types(source),
-         ids = records |> Enum.map(&encode_id(&1, source, src_pkey, src_types)) |> Enum.uniq() do
+         {:ok, conn} <- resolve_conn(source, database, context) do
+      src_pkey = Ash.Resource.Info.primary_key(source)
+      src_types = Info.attribute_types(source)
+      ids = records |> Enum.map(&encode_id(&1, source, src_pkey, src_types)) |> Enum.uniq()
+
       spec = %{
         direction: direction,
         edge_label: edge_label,
@@ -428,7 +430,7 @@ defmodule AshArcadic.ManualRelationships.Traverse do
       end
     else
       {:error, :tenant_required} ->
-        {{:error, Ash.Error.Invalid.TenantRequired.exception(resource: source)}, 0}
+        {{:error, TenantRequired.exception(resource: source)}, 0}
 
       {:error, %InvalidAttribute{}} = error ->
         {error, 0}

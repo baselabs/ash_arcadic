@@ -9,6 +9,7 @@ defmodule AshArcadic.Query do
   resource's `arcade` DSL; `database` is overridden per-tenant by `set_tenant/3`
   for `:context` resources (Plan 2).
   """
+  alias AshArcadic.DataLayer.Info
   alias AshArcadic.Query.Combination
 
   @derive {Inspect, except: [:context, :vector_search]}
@@ -392,7 +393,7 @@ defmodule AshArcadic.Query do
 
   defp validated_property(resource, field) do
     resource
-    |> AshArcadic.DataLayer.Info.property_name(field)
+    |> Info.property_name(field)
     |> AshArcadic.Identifier.validate!()
   end
 

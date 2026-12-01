@@ -10,6 +10,7 @@ defmodule AshArcadic.DataLayer.EncodeGateTest do
   alias AshArcadic.Errors.CreateFailed
   alias AshArcadic.Errors.UpdateFailed
   alias AshArcadic.Test.EncodeDoc
+  alias AshArcadic.Test.MockClient
 
   # A raw non-UTF8 binary nested in a :map value. serialize_value/2 leaves it
   # verbatim (only TOP-LEVEL binaries are base64'd), so it reaches the JSON encoder
@@ -28,7 +29,7 @@ defmodule AshArcadic.DataLayer.EncodeGateTest do
   end
 
   test "ordinary HTTP queries use Arcadic's typed parameter validation" do
-    conn = AshArcadic.Test.MockClient.conn()
+    conn = MockClient.conn()
 
     assert {:error, %Arcadic.Error{reason: :invalid_params} = error} =
              DL.query_rows(conn, "RETURN $p", %{"p" => @poison})
