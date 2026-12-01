@@ -75,12 +75,11 @@ defmodule AshArcadic.Changes.DestroyEdge do
       {:error, :transaction_begin_failed} ->
         DataLayer.transaction_begin_failure()
 
-      {:error, reason} ->
-        {:error,
-         InvalidRelationship.exception(
-           relationship: edge.name,
-           message: EdgeCypher.conn_reason(reason)
-         )}
+      {:error, reason} when is_atom(reason) ->
+        edge_write_error(edge, EdgeCypher.conn_reason(reason))
+
+      {:error, _} = error ->
+        error
     end
   end
 

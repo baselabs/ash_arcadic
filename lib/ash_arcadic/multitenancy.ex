@@ -31,8 +31,10 @@ defmodule AshArcadic.Multitenancy do
   The passthrough branch echoes the tenant id into that surface — a tenant space whose
   id is itself classified should set `tenant_database` to hash it (see usage-rules).
   """
+  alias Ash.Error.Changes.InvalidAttribute
   alias AshArcadic.Cast
   alias AshArcadic.DataLayer.Info
+  alias AshArcadic.Errors.QueryFailed
 
   @max_bytes 128
   @identifier_body ~r/\A[A-Za-z0-9_]+\z/
@@ -49,15 +51,21 @@ defmodule AshArcadic.Multitenancy do
           attr = Ash.Resource.Info.multitenancy_attribute(resource)
           {module, function, args} = Ash.Resource.Info.multitenancy_parse_attribute(resource)
           value = apply(module, function, [normalized | args])
-          stored = Cast.serialize_value(value, Map.get(Info.attribute_types(resource), attr))
-
-          if is_nil(stored),
-            do: {:error, :tenant_required},
-            else: {:ok, {Info.property_name(resource, attr), stored}}
+          serialize_attribute_scope(resource, attr, value)
       end
     else
       {:ok, nil}
     end
+  end
+
+  defp serialize_attribute_scope(resource, attr, value) do
+    case Cast.serialize_value(value, Map.get(Info.attribute_types(resource), attr)) do
+      nil -> {:error, :tenant_required}
+      stored -> {:ok, {Info.property_name(resource, attr), stored}}
+    end
+  rescue
+    QueryFailed ->
+      {:error, InvalidAttribute.exception(field: attr, message: "tenant cannot be stored")}
   end
 
   @doc "The ArcadeDB database name for `resource` + `tenant`, or a value-free raise (fail-closed)."

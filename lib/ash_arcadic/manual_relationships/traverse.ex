@@ -56,6 +56,7 @@ defmodule AshArcadic.ManualRelationships.Traverse do
 
   @behaviour Ash.Resource.ManualRelationship
 
+  alias Ash.Error.Changes.InvalidAttribute
   alias Ash.Resource.ManualRelationship.Context
   alias AshArcadic.Cast
   alias AshArcadic.DataLayer
@@ -428,6 +429,9 @@ defmodule AshArcadic.ManualRelationships.Traverse do
     else
       {:error, :tenant_required} ->
         {{:error, Ash.Error.Invalid.TenantRequired.exception(resource: source)}, 0}
+
+      {:error, %InvalidAttribute{}} = error ->
+        {error, 0}
 
       {:error, reason} ->
         {{:error, traverse_error(reason)}, 0}

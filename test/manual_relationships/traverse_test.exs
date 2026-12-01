@@ -7,6 +7,37 @@ defmodule AshArcadic.ManualRelationships.TraverseTest do
 
   alias AshArcadic.ManualRelationships.Traverse
 
+  defmodule IntegerTenantNode do
+    use Ash.Resource,
+      domain: AshArcadic.Test.Domain,
+      validate_domain_inclusion?: false,
+      data_layer: AshArcadic.DataLayer
+
+    arcade do
+      client AshArcadic.Test.MockClient
+    end
+
+    multitenancy do
+      strategy :attribute
+      attribute :org_id
+    end
+
+    attributes do
+      uuid_primary_key :id
+      attribute :org_id, :integer
+    end
+
+    actions do
+      defaults [:read]
+    end
+
+    relationships do
+      has_many :descendants, __MODULE__ do
+        manual {Traverse, edge_label: :PARENT_OF, max_depth: 1}
+      end
+    end
+  end
+
   describe "validate_opts!/1" do
     test "defaults direction :outgoing, min_depth 1; returns {edge, dir, min, max, scope_edges?, psl, pso}" do
       assert {:PARENT_OF, :outgoing, 1, 3, true, nil, 0} =
@@ -260,6 +291,25 @@ defmodule AshArcadic.ManualRelationships.TraverseTest do
     test "resolve_tenant :attribute blank tenant → :tenant_required" do
       assert Traverse.resolve_tenant(TraverseAttrNode, TraverseAttrNode, "") ==
                {:error, :tenant_required}
+    end
+
+    test "traversal returns a redacted invalid-attribute error for an undumpable tenant" do
+      relationship = Ash.Resource.Info.relationship(IntegerTenantNode, :descendants)
+
+      context = %Ash.Resource.ManualRelationship.Context{
+        relationship: relationship,
+        source_context: %{},
+        tenant: "private-tenant"
+      }
+
+      assert {:error, %Ash.Error.Changes.InvalidAttribute{field: :org_id} = error} =
+               Traverse.load(
+                 [struct(IntegerTenantNode)],
+                 [edge_label: :PARENT_OF, max_depth: 1],
+                 context
+               )
+
+      refute inspect(error) =~ "private-tenant"
     end
 
     test "resolve_tenant across DIFFERENT discriminators fails closed" do
