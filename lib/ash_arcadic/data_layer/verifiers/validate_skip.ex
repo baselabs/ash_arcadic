@@ -3,14 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 defmodule AshArcadic.DataLayer.Verifiers.ValidateSkip do
-  @moduledoc """
-  Compile-verifier: a primary-key attribute must not appear in `arcade do skip [...] end`.
-  A skipped PK is never written as a property, so every update/destroy MATCH on the
-  full primary key matches zero rows (perpetual StaleRecord) and reads decode a nil PK.
-
-  Spark surfaces the failure as a compiler diagnostic — build-blocking under
-  `--warnings-as-errors`, with no runtime signal.
-  """
+  @moduledoc false
   use Spark.Dsl.Verifier
   alias Spark.Dsl.Transformer
   alias Spark.Dsl.Verifier

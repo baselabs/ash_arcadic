@@ -3,9 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 defmodule AshArcadic.DataLayer.Verifiers.ValidateFullTextIndex do
-  @moduledoc """
-  Verifies that each `full_text_index` names distinct, stored, non-sensitive string attributes.
-  """
+  @moduledoc false
 
   use Spark.Dsl.Verifier
 

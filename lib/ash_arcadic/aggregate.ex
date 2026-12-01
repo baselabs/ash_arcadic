@@ -3,18 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 defmodule AshArcadic.Aggregate do
-  @moduledoc """
-  Pure aggregate Cypher builder + decoder for AshArcadic. Builds ONE parameterized
-  statement per `Ash.Query.Aggregate` (each carries its own filter/field/uniq?/
-  include_nil?/default_value); RETURN uses SYNTHETIC aliases (`agg<i>`), never the
-  caller name (Rule 1). Value-reading aggregates over non-summable/non-orderable/
-  sensitive (`:binary`) storage fail closed value-free — a correctness guard mirroring
-  `{:sort, :binary}` AND a leak guard (a `min`/`list` over an encrypted-binary attr
-  would order-by / return ciphertext into the result; §6.4). A `list`/`first` requesting
-  `include_nil?: true` also fails closed value-free (ArcadeDB `collect` drops nulls; §6.5).
-  Empty sets — and value-reading sets with no non-null field values — decode to the
-  aggregate struct's own `.default_value` (spec §6.3).
-  """
+  @moduledoc false
 
   alias AshArcadic.Cast
   alias AshArcadic.DataLayer.Info

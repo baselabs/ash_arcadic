@@ -4,25 +4,22 @@ SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
 SPDX-License-Identifier: MIT
 -->
 
-# Telemetry reference
+# Telemetry events
 
-AshArcadic emits standard `:telemetry` events for every data-layer operation.
-All span metadata is **value-free**: it describes the shape of the operation
-(resource module, strategy, counts, kinds) and never carries a property value,
-primary key, tenant identity, or Cypher statement. The allowlist is enforced at
-runtime — a code path attempting to attach off-allowlist metadata raises
-instead of leaking.
+Use this reference to subscribe to AshArcadic operations and CDC events.
+Operation metadata describes the shape of work without carrying row
+values or tenant identifiers.
 
 ## Span events
 
-Each operation is wrapped in `:telemetry.span/3`, emitting the usual
-`[:ash_arcadic, :op, :start | :stop | :exception]` events with the operation's
-metadata (measurements per `:telemetry.span` conventions: `:duration` on stop;
-`:duration` + `:type` + reason fields on exception).
+The emitter uses `:telemetry.span/3` with `[:ash_arcadic, operation]` as
+the prefix. Start events carry `:system_time` and `:monotonic_time` measurements.
+Stop and exception events carry `:duration` and `:monotonic_time`.
+Telemetry adds exception metadata such as `:kind`, `:reason`, and `:stacktrace`.
 
 | Event name (`[:ash_arcadic, …]`) | Operation |
 |---|---|
-| `:read` | `run_query/2` — flat reads, aggregates fold reads, combination branches |
+| `:read` | Flat reads, reads that fold aggregates, and combination branch reads |
 | `:aggregate` | query aggregates (`count/sum/avg/min/max/first/list/exists`) |
 | `:create` | single-record create |
 | `:bulk_create` | `bulk_create/3` (incl. multi-row bulk upsert) |
@@ -48,9 +45,8 @@ metadata (measurements per `:telemetry.span` conventions: `:duration` on stop;
 
 ## Metadata allowlist
 
-Span metadata may only carry these keys (enforced at span emission by the internal
-telemetry module that owns the allowlist — `@moduledoc false`, hidden from the API docs
-by design):
+Span metadata uses the following keys. The emitter checks keys before
+passing the metadata to telemetry handlers.
 
 `resource` · `multitenancy` · `tenant?` · `internal?` · `stale?` ·
 `in_transaction?` · `properties?` · `direction` · `row_count` · `batch_size` ·
@@ -60,34 +56,19 @@ by design):
 `traversal_aggregate?` · `aggregate_kinds` · `bulk_upsert?` · `vector_search?` ·
 `vector_kind`
 
-## Example handler
+## Attach a handler
 
 ```elixir
-:telemetry.attach_many(
-  "my-app-ash-arcadic",
-  [
-    [:ash_arcadic, :read, :stop],
-    [:ash_arcadic, :create, :stop],
-    [:ash_arcadic, :upsert, :stop]
-  ],
-  fn event, measurements, metadata, _config ->
-    # metadata.resource / metadata.multitenancy are value-free by contract
+:telemetry.attach(
+  "my-app-ash-arcadic-read",
+  [:ash_arcadic, :read, :stop],
+  fn _event, measurements, metadata, _config ->
     :telemetry.execute(
-      [:my_app, :db, :op],
+      [:my_app, :db, :read],
       %{duration: measurements.duration},
-      %{op: List.to_string(event), resource: inspect(metadata.resource)}
+      %{resource: metadata.resource}
     )
   end,
   nil
 )
 ```
-
-## Related configuration
-
-- `config :ash_arcadic, :write_conflict_retries, N` — client-side attempts for
-  optimistic-lock (`ConcurrentModificationException`) write conflicts. Default
-  5; `1` disables the client retry layer (the server-side statement retry via
-  arcadic's `retries:` body param still applies).
-- `config :ash_arcadic, :max_vector_candidates, N` — the `:attribute` vector
-  candidate-set ceiling. Default 10 000; exceeding it fails closed (never
-  truncates).

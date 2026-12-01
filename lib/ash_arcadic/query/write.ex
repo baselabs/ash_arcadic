@@ -3,23 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 defmodule AshArcadic.Query.Write do
-  @moduledoc """
-  Builds the Cypher `SET` clause for a query-scoped bulk write (`update_query`) and for the
-  atomic surface of `create`/`upsert`, from an Ash changeset's atomic + static changes. Pure —
-  no transport.
-
-  `changeset.atomics` (`[{field, ash_expr}]`, e.g. `[age: %Plus{}]`) become `n.<field> = <cypher>`
-  fragments — each RHS is HYDRATED (`Ash.Filter.hydrate_refs/2`, idempotent: `fully_atomic_changeset`
-  pre-hydrates the `update_query`/upsert inputs, but `atomic_set`-on-create and unit-test-built
-  atomics arrive as un-hydrated `%Ash.Query.Call{}`; hydration resolves both — live-verified
-  `scratchpad/probe_hydrate_idempotent.exs`) then translated by `AshArcadic.Query.Expression`
-  (which emits `n.<field>` for a stored ref and fails closed value-free on sensitive/non-stored/
-  `:binary`/`:decimal`/relationship/aggregate refs and un-mapped ops). `changeset.attributes`
-  (the statically-cast map) become `n += $static`. A write to the multitenancy discriminator
-  (atomic OR static) is rejected value-free (a tenant-hop of the row); a fully-empty SET is
-  rejected value-free. Every value rides a bound `$param` — the RHS via `Expression`/`add_param`,
-  the static map as `$static` (Rule 1).
-  """
+  @moduledoc false
   alias Ash.Query.Function.Type
   alias AshArcadic.Cast
   alias AshArcadic.DataLayer.Info

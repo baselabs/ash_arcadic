@@ -3,15 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 defmodule AshArcadic.Identifier do
-  @moduledoc """
-  Identifier validation for values AshArcadic interpolates into Cypher or a
-  database name (labels, database names, sort/PK/attribute field names). The
-  allowlist is single-sourced in `Arcadic.Identifier` (letter-first, ≤128) — the
-  same guard the transport applies — so labels and DB names satisfy the URL-path
-  and statement rules by construction. Never interpolate a VALUE; values ride
-  `params`. A failure carries the invalid-SHAPE fact only, never the offending
-  string (AGENTS.md Rules 1 & 4).
-  """
+  @moduledoc false
 
   @doc "Whether the atom or string is a valid ArcadeDB identifier."
   def valid?(name) when is_atom(name) and name not in [nil, true, false],

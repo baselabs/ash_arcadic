@@ -5,7 +5,7 @@
 # Runs one Livebook notebook top to bottom, the way Livebook evaluates it, against this
 # checkout of AshArcadic:
 #
-#     elixir scripts/run_notebook.exs livebooks/tour.livemd
+#     elixir scripts/run_notebook.exs documentation/tutorials/tour.livemd
 #
 # * Cells are the top-level ```elixir fences, in order. A fence that Livebook marks
 #   `force_markdown` is prose, not a cell. A notebook with no cells fails.

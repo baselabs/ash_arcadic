@@ -3,35 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 defmodule AshArcadic.Replicant.Resolver do
-  @moduledoc """
-  Runtime resolution for the `AshArcadic.Replicant` sink — the tenant/classification
-  layer over compiled resource metadata. Pure functions (no DB access):
-
-    * `build_index/1` — reflect the configured domains into a
-      `{source_schema, source_table} => resource` index, failing closed on a
-      duplicate source key (an ambiguous route: two mirrors claiming one Postgres
-      table).
-    * `lookup/3` — resolve a source `{schema, table}` to its mirror resource,
-      applying the SAME `nil`-schema → `"public"` default the index keys use.
-    * `resolve_tenant/2` / `resolve_tenant!/3` — per-row tenant from the resource's
-      replicant `tenant_attribute`, failing closed with `:tenant_required` on any
-      value Ash would treat as unscoped (nil, `false`, or blank). `resolve_tenant!/3`
-      is the raising variant every apply path shares.
-    * `writable_target/2` / `attrs_for_upsert/2` — map source string columns to their
-      writable target attributes, dropping replicant-`skip` columns and undeclared
-      columns, and HALTING value-free (F5) when a non-skipped column maps to a
-      `sensitive` target (never emit plaintext into a classified column).
-    * `primary_key/1` / `pk_values/2`.
-
-  Diverges from the sibling `ash_replicant`'s `AshReplicant.Resolver` (the shape
-  template) deliberately:
-
-    * Source records are **string-keyed** (Postgres column names as binaries), so
-      every lookup is `Map.get(record, to_string(attr))`.
-    * No `tenant_mfa` — the replicant extension exposes only `tenant_attribute`.
-    * No AshCloak cloak-routing. AshArcadic has no key material, so a plaintext value
-      bound for a `sensitive` target fails closed (F5) rather than being re-encrypted.
-  """
+  @moduledoc false
 
   alias AshArcadic.DataLayer.Info, as: DataLayerInfo
   alias AshArcadic.Replicant.Error

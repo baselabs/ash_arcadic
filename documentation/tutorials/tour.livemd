@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 <!-- livebook:{"persist_outputs":true} -->
 
-# AshArcadic tour — Ash on ArcadeDB
+# AshArcadic tour
 
 ```elixir
 # Hex install (the published packages):
@@ -21,23 +21,16 @@ Mix.install(
   # Ash requires an explicit string-length rule; this is the one it recommends.
   config: [ash: [default_string_length_count: :codepoints]]
 )
-
-# Local dev from a checkout instead: path-install both, with the same `config:`.
-#   {:ash_arcadic, path: Path.join(__DIR__, "..")},
-#   {:replicant, path: Path.join(__DIR__, "../../replicant")}
 ```
 
-## What this is
+## Start a local database server
 
-A runnable tour of **AshArcadic** — the Ash `DataLayer` for
-[ArcadeDB](https://arcadedb.com). It walks the full surface against a real
-ArcadeDB: CRUD + upserts + atomics, query push-down, aggregates + calculations,
-keyset streaming, concurrent bulk writes, fail-closed multitenancy, dense and sparse
-vector search, full-text search, hybrid fusion, graph traversal, and the CDC mirror.
+Run this notebook to create an ArcadeDB graph and work with it through Ash.
+You need a live ArcadeDB server. The notebook creates a temporary
+database and drops it in the final cell. The CDC example uses decoded
+transactions and runs without PostgreSQL.
 
-**You need a running ArcadeDB.** One docker command, pinned to the image CI runs
-this tour against (CI also runs it daily against `arcadedata/arcadedb:latest`). No
-server plugins and no Postgres are needed:
+If you need a local ArcadeDB server, start a disposable container.
 
 ```bash
 docker run --rm -d --name arcadedb-tour -p 2480:2480 \
@@ -45,9 +38,9 @@ docker run --rm -d --name arcadedb-tour -p 2480:2480 \
   arcadedata/arcadedb:26.11.1@sha256:22a049898f34f01c256b56a1ba95fb01d32e5e14755d3c4367415c8e55ae5035
 ```
 
-Then set the two environment variables below (Livebook: use the Secrets panel or
-export them before `livebook server`). The tour creates a **throwaway database**
-and drops it at the end — it never touches existing data.
+Set `ARCADEDB_URL` and `ARCADEDB_PASSWORD` in the Livebook process
+environment to connect to your own server. If you use the container
+above, the notebook defaults match it.
 
 ## Connect
 
@@ -82,10 +75,8 @@ end
 
 ## Define resources
 
-One document resource (CRUD, queries, keyset, bulk, vector dense + sparse +
-hybrid full-text) and one person resource (edges + graph traversal). Both are
-**multitenant** — AshArcadic's flagship posture: every read, write, traversal,
-vector search, and keyset cursor is fail-closed tenant-scoped.
+Define tenant-scoped documents for queries and ranked search, and
+people for graph traversal.
 
 ```elixir
 defmodule Tour.Domain do
@@ -237,10 +228,10 @@ defmodule Tour.Person do
 end
 ```
 
-## CRUD & upsert
+## Create, read, and upsert
 
-Plain Ash. The `MERGE`-based upsert is idempotent — run the cell twice, still one
-row.
+Run a create, read the records, and upsert the same document. Repeating
+the upsert with the same identity updates its title.
 
 ```elixir
 require Ash.Query
@@ -263,9 +254,7 @@ Enum.map(docs, &{&1.id, &1.title, &1.score})
 
 ## Atomic updates
 
-An `atomic_update` change pushes down to a Cypher `SET n.score = n.score + $p` —
-the arithmetic runs in the engine, not in your app (also available on creates
-and upserts, and in bulk).
+Use an `atomic_update` change to increment a field in the database.
 
 ```elixir
 doc = Ash.get!(Tour.Doc, "d1", tenant: "org1")
@@ -278,13 +267,9 @@ updated =
 %{score_after: updated.score, score_before: doc.score}
 ```
 
-## Query push-down
+## Filter and sort
 
-Filters, sorts, and counts compile to parameterized Cypher — including temporal
-comparisons (AshArcadic wraps BOTH sides in ArcadeDB's native temporal
-constructors — `datetime(n.at) > datetime($p)` — so they compare
-temporal-to-temporal on every supported server version, whether the server
-coerced the stored value to a native temporal or kept the ISO string).
+Filter by score and date, sort the result, and count matching documents.
 
 ```elixir
 Ash.update!(Ash.get!(Tour.Doc, "d1", tenant: "org1"), %{published_at: ~U[2024-06-15 12:00:00Z]})
@@ -310,10 +295,9 @@ page = Ash.read!(Tour.Doc, tenant: "org1", page: [limit: 2, count: true])
 }
 ```
 
-## Aggregates & calculations
+## Aggregates and calculations
 
-Query aggregates run as one tenant-scoped Cypher statement each; expression
-calculations load in Elixir (or push down into filters/sorts).
+Run aggregates over the tenant's records and load a calculated value.
 
 ```elixir
 count = Ash.count!(Tour.Doc, tenant: "org1")
@@ -333,8 +317,8 @@ banners =
 
 ## Keyset streaming
 
-`can?(:keyset)` powers cursor pagination and `Ash.stream!` — bounded memory over
-any result size, correct across duplicate sort values (primary-key tiebreaker).
+Read a page, use its cursor to fetch the next page, then stream the
+result set in bounded batches.
 
 ```elixir
 for i <- 1..25 do
@@ -366,10 +350,8 @@ streamed =
 
 ## Concurrent bulk writes
 
-With `transaction: false` each batch is one autocommit `UNWIND` statement, and
-AshArcadic retries optimistic-lock conflicts at two levels (ArcadeDB's server-side
-statement retry + client jittered backoff) — so concurrent bulk **converges**, even
-on a freshly auto-created type.
+Insert documents with concurrent autocommit batches and inspect the
+bulk result.
 
 ```elixir
 rows = for i <- 1..200, do: %{id: "b#{i}", title: "Bulk #{i}", score: rem(i, 10)}
@@ -387,12 +369,10 @@ count = Tour.Doc |> Ash.Query.filter(contains(id, "b")) |> Ash.count!(tenant: "o
 %{status: result.status, persisted: count}
 ```
 
-## Multitenancy is fail-closed
+## Read as a different tenant
 
-Same database, different tenant — none of org1's rows are reachable. The
-discriminator is injected by the data layer on every path (reads, writes, bulk,
-traversal, vector, keyset cursors); a missing tenant on a tenant-strategy resource
-is an error, never a global read.
+Read from the same database as another tenant. The first tenant's
+records are outside this query's scope.
 
 ```elixir
 org2_sees = Ash.read!(Tour.Doc, tenant: "org2")
@@ -400,12 +380,10 @@ org1_count = Ash.count!(Tour.Doc, tenant: "org1")
 %{org2_sees: length(org2_sees), org1_count: org1_count}
 ```
 
-## Vector search — dense, sparse, full-text, and hybrid
+## Ranked search
 
-Declare the indexes in the `arcade` block (compile-checked metadata); the host
-creates the physical indexes once (no migration machinery). Results come back
-ranked with distance/score in record metadata — tenant-scoped like everything
-else.
+Create the physical indexes, write sample data, and run dense, sparse,
+full-text, and hybrid searches through Ash read actions.
 
 ```elixir
 # One-time host-side schema for the declared search indexes.
@@ -474,11 +452,10 @@ hybrid_hits = Enum.map(hybrid, &{&1.id, &1.__metadata__[:vector_score]})
 %{dense: dense, sparse: sparse_hits, full_text: full_text_hits, hybrid: hybrid_hits}
 ```
 
-## Graph: edges & traversal
+## Graph edges and traversal
 
-Edges are first-class writes (`CreateEdge`/`DestroyEdge` changes); traversal is an
-Ash **relationship**, so it composes with loading, aggregates, and policies. The
-traversal predicate scopes **every node and edge on the path** to the tenant.
+Create edges with Ash changes and load an authorized, tenant-scoped
+relationship across one or more hops.
 
 ```elixir
 for {id, name} <- [{"ann", "Ann"}, {"bo", "Bo"}, {"cy", "Cy"}] do
@@ -501,19 +478,12 @@ ann = Tour.Person |> Ash.get!("ann", tenant: "org1") |> Ash.load!(:network, tena
 ann.network |> Enum.map(& &1.name) |> Enum.sort()
 ```
 
-## CDC mirror — Postgres→ArcadeDB effect-once sink
+## CDC mirror
 
-An optional subsystem (`AshArcadic.Replicant.*`) mirrors a Postgres logical-replication
-stream into an ArcadeDB graph projection **exactly once** — over the sibling `replicant`
-CDC transport. In production `replicant` decodes the WAL into `%Replicant.Transaction{}`
-structs and delivers them to the sink; here we hand-build one to show the effect-once
-contract end-to-end against the same throwaway DB.
-
-The mirror is a normal AshArcadic graph resource carrying the `AshArcadic.Replicant`
-extension: `replicant do source_table ... tenant_attribute ... end` declares which Postgres
-`{schema, table}` it mirrors and which source column carries the tenant. It is seam-locked —
-a `forbid_if always()` policy forbids ordinary writes, so **only** the sink writes (bypassing
-with `authorize?: false`).
+Declare a mirror resource and restrict its writes to the sink. Feed
+decoded changes to the sink to see its checkpoint and replay behavior.
+For source and pipeline setup, see
+[PostgreSQL change data capture](../topics/replication/cdc.md).
 
 ```elixir
 defmodule Tour.MirrorDoc do
@@ -570,10 +540,8 @@ defmodule Tour.MirrorDomain do
 end
 ```
 
-The **checkpoint** is an ArcadeDB-resident watermark vertex (one integer LSN per slot); the
-**sink** is a `Replicant.Sink` impl baked with the host's config. The watermark advance rides
-the SAME `Ash.transaction` as the mirrored writes — that co-commit is the whole effect-once
-mechanism. The checkpoint `client:` must point at the same database as the mirror.
+Register the mirror and its checkpoint in the same database, then
+define the sink for a replication slot.
 
 ```elixir
 defmodule Tour.ReplicantCheckpoint do
@@ -590,10 +558,8 @@ defmodule Tour.ReplicantSink do
 end
 ```
 
-Feed a hand-built transaction (LSN 10, one insert) through `handle_transaction/1`. It upserts
-the mirror vertex AND advances the watermark in one session, returning `{:ok, 10}`. The source
-record is string-keyed (Postgres column names), and `org` — the `tenant_attribute` — resolves
-the tenant the sink writes under.
+Deliver one insert at LSN 10. The sink resolves the tenant from the
+`org` column and returns `{:ok, 10}`.
 
 ```elixir
 txn = %Replicant.Transaction{
@@ -622,8 +588,8 @@ The durable watermark now reads 10.
 Tour.ReplicantSink.checkpoint()
 ```
 
-Re-deliver the SAME `commit_lsn: 10` — a replay. The integer `<=` gate skips it: it returns
-the held watermark and applies nothing (dup = 0). The vertex count is unchanged.
+Deliver LSN 10 again. The checkpoint stays at 10 and the vertex count
+stays the same.
 
 ```elixir
 before = Tour.MirrorDoc |> Ash.count!(tenant: "acme", authorize?: false)
@@ -662,17 +628,6 @@ Arcadic.Server.drop_database(admin, db)
 
 ## Where next
 
-* [`usage-rules.md`](../usage-rules.md) — the per-feature fine print: supported
-  operators, sortable types, vector scoping rules, bulk-write concurrency,
-  documented limitations.
-* [`README.md`](../README.md) — capability matrix and connection setup.
-* [`usage-rules.md` → *CDC mirror*](../usage-rules.md) — the full Postgres→ArcadeDB
-  effect-once sink contract: the eight fail-closed consumer contracts, the checkpoint /
-  sink / pipeline wiring, and the `REPLICA IDENTITY FULL` precondition for a
-  tenant-scoped mirror.
-* [Troubleshooting](../documentation/troubleshooting.md) — the error catalog:
-  every fail-closed error and its fix.
-* [Telemetry](../documentation/telemetry.md) — the full event catalog.
-* Combinations (`union`/`intersect`/`except`), `update_many`, traversal
-  aggregates, query-scoped bulk update/destroy — all live; see the test suite
-  for working examples of every capability.
+- [Resources and connections](../topics/resources/resources.md)
+- [Troubleshoot an operation](../how-to/troubleshooting.md)
+- [Telemetry events](../topics/operations/telemetry.md)

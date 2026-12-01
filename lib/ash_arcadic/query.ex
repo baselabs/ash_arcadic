@@ -3,12 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 defmodule AshArcadic.Query do
-  @moduledoc """
-  Query structure for AshArcadic. Accumulates filters/sort/limit/offset; compiled
-  to Cypher by `to_cypher/1` (Plan 2). `client`/`database`/`label` come from the
-  resource's `arcade` DSL; `database` is overridden per-tenant by `set_tenant/3`
-  for `:context` resources (Plan 2).
-  """
+  @moduledoc false
   alias AshArcadic.DataLayer.Info
   alias AshArcadic.Query.Combination
 

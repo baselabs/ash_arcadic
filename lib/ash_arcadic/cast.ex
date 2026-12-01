@@ -3,16 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 defmodule AshArcadic.Cast do
-  @moduledoc """
-  Value serialization and flat-JSON-row decode for the ArcadeDB wire.
-
-  ArcadeDB rows are flat JSON maps (`%{"@rid" => .., "@cat" => "v", <props>}`), not
-  AGE agtype text — so there is NO tag: values are typed-decoded from the resource's
-  attribute map. Values pass through `Ash.Type.dump_to_native/3` before wire
-  encoding and `Ash.Type.cast_stored/3` after wire decoding. Binary-storage
-  values use base64 on the wire. Writes and filter parameters share the same
-  representation.
-  """
+  @moduledoc false
 
   alias AshArcadic.Errors.BackendFailed
   alias AshArcadic.Errors.QueryFailed

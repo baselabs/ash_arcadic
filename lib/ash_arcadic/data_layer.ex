@@ -4,32 +4,15 @@
 
 defmodule AshArcadic.DataLayer do
   @moduledoc """
-  Ash `DataLayer` for ArcadeDB — the "ash_postgres of ArcadeDB". Executes through
-  the tenant-blind `arcadic` transport. Exposes an `arcade do … end` resource
-  section and implements the `Ash.DataLayer` behaviour.
+  Implements the Ash data layer for ArcadeDB. Use the `arcade` resource
+  section to configure connections, labels, edges, and search indexes.
 
       use Ash.Resource, data_layer: AshArcadic.DataLayer
 
       arcade do
-        client MyApp.ArcadicClient   # module implementing AshArcadic.Client
-        label :Person                # defaults to the short module name
-        skip [:computed]
-        sensitive [:ssn]             # binary-storage-typed or skipped
-        # database "my_db"           # per-resource default (non-:context)
-        # timeout 15_000             # per-resource receive timeout (ms)
-        # tenant_database {MyApp.Tenancy, :db_for, []}  # :context override
+        client MyApp.GraphClient
+        label :Person
       end
-
-  Advertised capabilities (see `can?/2` for the authoritative matrix): CRUD +
-  `MERGE` upserts + atomic `SET`, bulk writes (`bulk_create`, multi-row bulk
-  upsert, heterogeneous `update_many`, query-scoped `update_query`/
-  `destroy_query`), filter/sort/distinct/combinations push-down, offset +
-  keyset pagination (`Ash.stream!`), query + relationship aggregates,
-  expression calculations, standard relationships + `Traverse` manual
-  traversal + edge writes, dense/sparse vector search, full-text search, hybrid fusion,
-  HTTP transaction locks, `:async_engine`, and telemetry. Multitenancy (`:attribute` + `:context`) is
-  fail-closed on every path; errors are value-free (no value, tenant, or byte
-  in a message). Stored values load through the declared Ash type. Per-feature fine print: `usage-rules.md`.
   """
 
   alias Ash.Actions.Helpers.Bulk, as: BulkHelpers
@@ -102,7 +85,7 @@ defmodule AshArcadic.DataLayer do
   @vector_index_entity %Spark.Dsl.Entity{
     name: :vector_index,
     describe:
-      "Declares a dense vector index on an attribute (metadata only — the host creates the index).",
+      "Declares a dense vector index on an attribute (the host creates the physical index).",
     args: [:name],
     target: AshArcadic.VectorIndex,
     identifier: :name,
@@ -120,7 +103,7 @@ defmodule AshArcadic.DataLayer do
       similarity: [
         type: {:one_of, [:cosine, :dot_product, :euclidean]},
         default: :cosine,
-        doc: "Distance metric — drives `distance`/`max_distance` semantics."
+        doc: "Distance metric for ranking and applying `max_distance`."
       ]
     ]
   }
@@ -128,7 +111,7 @@ defmodule AshArcadic.DataLayer do
   @sparse_vector_index_entity %Spark.Dsl.Entity{
     name: :sparse_vector_index,
     describe:
-      "Declares a sparse vector index over a (tokens, weights) attribute pair (metadata only — the host creates the index).",
+      "Declares a sparse vector index over a (tokens, weights) attribute pair (the host creates the physical index).",
     args: [:name],
     target: AshArcadic.SparseVectorIndex,
     identifier: :name,
@@ -154,7 +137,7 @@ defmodule AshArcadic.DataLayer do
   @full_text_index_entity %Spark.Dsl.Entity{
     name: :full_text_index,
     describe:
-      "Declares a full-text index over ordered string properties (metadata only — the host creates the index).",
+      "Declares a full-text index over ordered string properties (the host creates the physical index).",
     args: [:name],
     target: AshArcadic.FullTextIndex,
     identifier: :name,
@@ -190,12 +173,7 @@ defmodule AshArcadic.DataLayer do
       timeout: [
         type: :pos_integer,
         doc:
-          "Per-resource default receive timeout (ms) for every wire call — reads, writes, " <>
-            "aggregates, vector search, traversal, session ops. Beats the client conn's " <>
-            "`timeout:` for this resource; an Ash-resolved timeout (read action `timeout`, " <>
-            "`changeset.timeout`) beats this for that call. Bounds each HTTP request's " <>
-            "receive (per-chunk) wait, not a whole-action deadline — see the timeouts section " <>
-            "in `documentation/troubleshooting.md`."
+          "Default HTTP request timeout in milliseconds for this resource. An action-specific wire timeout takes precedence, then this value, then the connection default."
       ],
       label: [
         type: {:or, [:atom, :string]},
@@ -210,15 +188,12 @@ defmodule AshArcadic.DataLayer do
         type: {:list, :atom},
         default: [],
         doc:
-          "Attribute names classified as sensitive. Verifier (ValidateSensitive): each must be " <>
-            "binary-storage-typed (app-side-encrypted bytes) or listed in `skip`. The verifier " <>
-            "checks the type SHAPE — encrypting is the host app's job."
+          "Sensitive attributes must use binary storage or appear in `skip`. The application encrypts stored values."
       ],
       tenant_database: [
         type: :mfa,
         doc:
-          "MFA applied as `apply(m, f, [tenant | a])` returning the ArcadeDB database name for a " <>
-            "`:context` tenant. Defaults to a built-in collision-free encoder."
+          "MFA applied as `apply(m, f, [tenant | a])` returning the ArcadeDB database name for a `:context` tenant. Defaults to encoding the tenant string."
       ]
     ],
     entities: [

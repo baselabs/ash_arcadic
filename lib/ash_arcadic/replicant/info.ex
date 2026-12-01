@@ -3,22 +3,14 @@
 # SPDX-License-Identifier: MIT
 
 defmodule AshArcadic.Replicant.Info do
-  @moduledoc """
-  Introspection for the `replicant do ... end` `AshArcadic.Replicant` extension.
-
-  Generates the `replicant_<option>/1` (`{:ok, value} | :error`) and
-  `replicant_<option>!/1` accessors for every option, plus the hand-written
-  helpers below: `source_table/1` (the declared value — required, no
-  reflection fallback), `source_schema/1` (declared value, else `"public"`),
-  `tenant_attribute/1`, `skip/1`, and `on_truncate/1`.
-  """
+  @moduledoc "Reads the mirror configuration declared through `AshArcadic.Replicant`."
   use Spark.InfoGenerator, extension: AshArcadic.Replicant, sections: [:replicant]
 
-  @doc "The source Postgres table for the resource. Required — no reflection fallback."
+  @doc "The declared PostgreSQL source table for the resource."
   @spec source_table(Ash.Resource.t()) :: String.t()
   def source_table(resource), do: replicant_source_table!(resource)
 
-  @doc "The source Postgres schema for the resource: the explicit `source_schema`, else \"public\"."
+  @doc "The declared PostgreSQL source schema, or \"public\"."
   @spec source_schema(Ash.Resource.t()) :: String.t()
   def source_schema(resource), do: replicant_source_schema!(resource)
 

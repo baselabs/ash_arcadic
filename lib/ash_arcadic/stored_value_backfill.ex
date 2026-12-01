@@ -4,34 +4,12 @@
 
 defmodule AshArcadic.StoredValueBackfill do
   @moduledoc """
-  Rewrites selected 1.5.0 properties to the 2.0.0 Ash storage format.
+  Rewrites legacy ArcadeDB properties into the current Ash storage format.
 
-  This is a maintenance operation on an Ash resource, using its declared types,
-  tenant scope, and client. It reads raw properties because Ash actions load
-  records through the current format. The operation updates properties in place
-  without running actions, policies, or hooks. Call it from trusted host code
-  during a maintenance window with application and CDC writers paused.
-
-  Some 1.5.0 and 2.0.0 encodings overlap. Take a consistent backup or obtain
-  equivalent evidence before upgrading, and keep it for retries. Supply a
-  read-only `:source` function of the ArcadeDB element ID (a RID string in the
-  selected database) and the Ash attribute name. For a non-null property, it
-  returns one of:
-
-    * `{:ok, before, value}` — the exact previously stored JSON property and its
-      independently known, typed Ash value. For a record already written by
-      2.0.0, `before` can be its known current property.
-    * `{:legacy, before}` — the exact 1.5.0 property from the snapshot. The backfill
-      can recover numeric and boolean `:term` values, the corresponding term
-      arrays, and arrays of built-in `:binary` or `:url_encoded_binary` leaves
-      (including nested arrays). Other forms require the typed value.
-    * `:unknown` — the operation returns `{:error, :source_required}`.
-
-  Use the same evidence for each retry. The backfill first compares the live
-  value with the expected current encoding. If they are equal, it leaves the
-  property alone. Otherwise, it rewrites only when the live value exactly
-  matches the snapshot property. A source that guesses from live values can
-  mistake current bytes for legacy data.
+  Run this operation from trusted maintenance code with application and CDC
+  writers paused. It updates properties directly, bypassing actions, policies,
+  and hooks. Capture independent evidence before upgrading and reuse it for
+  retries. See the upgrade guide for supported legacy representations.
   """
 
   alias Ash.Resource.Info, as: ResourceInfo

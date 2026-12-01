@@ -20,11 +20,11 @@ defmodule AshArcadic.MixProject do
       consolidate_protocols: Mix.env() != :test,
       deps: deps(),
       package: package(),
-      docs: docs(),
+      # Evaluate Spark search data after ExDoc loads the compiled extensions.
+      docs: &docs/0,
       aliases: aliases(),
       name: "AshArcadic",
-      description:
-        "Ash Framework DataLayer for ArcadeDB — native OpenCypher over the HTTP command API.",
+      description: "Ash Framework data layer for ArcadeDB using native OpenCypher.",
       source_url: @source_url,
       homepage_url: @source_url,
       dialyzer: [
@@ -88,7 +88,7 @@ defmodule AshArcadic.MixProject do
     [
       maintainers: ["rjpalermo"],
       files:
-        ~w(lib .formatter.exs mix.exs README* LICENSE LICENSES CHANGELOG* SECURITY.md CODE_OF_CONDUCT.md CONTRIBUTING.md usage-rules.md documentation livebooks),
+        ~w(lib .formatter.exs mix.exs README* LICENSE LICENSES CHANGELOG* SECURITY.md CODE_OF_CONDUCT.md CONTRIBUTING.md usage-rules.md documentation),
       licenses: ["MIT"],
       links: %{
         "GitHub" => @source_url,
@@ -103,29 +103,79 @@ defmodule AshArcadic.MixProject do
       source_ref: "baselabs_ash_arcadic-v#{@version}",
       source_url: @source_url,
       extras: extras(),
+      skip_undefined_reference_warnings_on: ["CHANGELOG.md"],
       groups_for_extras: [
-        Livebooks: ~r"livebooks/.*",
-        Guides: ~r"documentation/(?!dsls/).*",
-        "DSL Reference": ~r"documentation/dsls/.*"
+        Tutorials: ~r"documentation/tutorials/",
+        Resources: ~r"documentation/topics/resources/",
+        Queries: ~r"documentation/topics/queries/",
+        Replication: ~r"documentation/topics/replication/",
+        "How-to": ~r"documentation/how-to/",
+        Reference: ~r"documentation/(dsls|topics/operations)/",
+        "About AshArcadic": [
+          "documentation/topics/about-ash-arcadic/compatibility.md",
+          "CHANGELOG.md",
+          "SECURITY.md",
+          "CONTRIBUTING.md",
+          "CODE_OF_CONDUCT.md",
+          "LICENSE",
+          "usage-rules.md"
+        ]
+      ],
+      groups_for_modules: [
+        "Data layer": [AshArcadic, AshArcadic.DataLayer, AshArcadic.Client],
+        Introspection: [AshArcadic.DataLayer.Info, AshArcadic.Replicant.Info],
+        Declarations: [
+          AshArcadic.Edge,
+          AshArcadic.VectorIndex,
+          AshArcadic.SparseVectorIndex,
+          AshArcadic.FullTextIndex
+        ],
+        "Actions and maintenance": [
+          AshArcadic.Changes.CreateEdge,
+          AshArcadic.Changes.DestroyEdge,
+          AshArcadic.ManualRelationships.Traverse,
+          AshArcadic.Preparations.VectorSearch,
+          AshArcadic.StoredValueBackfill
+        ],
+        Replication: [
+          AshArcadic.Replicant,
+          AshArcadic.ReplicantCheckpoint,
+          AshArcadic.ReplicantSink,
+          AshArcadic.Replicant.Pipeline
+        ],
+        Errors: ~r"^AshArcadic\.(Errors\.|Replicant\.Error$)"
       ]
     ]
   end
 
   # Every shipped notebook is also a docs page.
   defp extras do
-    ["README.md" | Enum.sort(Path.wildcard("livebooks/**/*.livemd"))] ++
+    notebooks = Enum.sort(Path.wildcard("documentation/tutorials/**/*.livemd"))
+
+    [{"README.md", title: "Home"} | notebooks] ++
       [
-        "SECURITY.md",
-        "CODE_OF_CONDUCT.md",
+        "documentation/topics/resources/resources.md",
+        "documentation/topics/resources/multitenancy.md",
+        "documentation/topics/resources/relationships.md",
+        "documentation/topics/queries/reads.md",
+        "documentation/topics/queries/writes.md",
+        "documentation/topics/queries/ranked-search.md",
+        "documentation/topics/replication/cdc.md",
+        "documentation/topics/operations/telemetry.md",
+        "documentation/topics/about-ash-arcadic/compatibility.md",
+        "documentation/how-to/troubleshooting.md",
+        "documentation/how-to/performance.md",
+        "documentation/how-to/upgrading.md",
+        "documentation/how-to/verify-release.md",
+        {"documentation/dsls/DSL-AshArcadic.DataLayer.md",
+         search_data: Spark.Docs.search_data_for(AshArcadic.DataLayer)},
+        {"documentation/dsls/DSL-AshArcadic.Replicant.md",
+         search_data: Spark.Docs.search_data_for(AshArcadic.Replicant)},
         "usage-rules.md",
-        "documentation/upgrading.md",
-        "documentation/troubleshooting.md",
-        "documentation/performance.md",
-        "documentation/telemetry.md",
-        "documentation/dsls/DSL-AshArcadic.DataLayer.md",
-        "documentation/dsls/DSL-AshArcadic.Replicant.md",
         "CHANGELOG.md",
+        "SECURITY.md",
         "CONTRIBUTING.md",
+        "CODE_OF_CONDUCT.md",
         "LICENSE"
       ]
   end

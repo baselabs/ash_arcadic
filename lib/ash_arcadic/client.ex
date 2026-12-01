@@ -4,29 +4,14 @@
 
 defmodule AshArcadic.Client do
   @moduledoc """
-  A host module that supplies the `Arcadic.Conn` a resource's data layer executes
-  through — the `repo` analog for `ash_postgres`/`ash_age`. The host owns
-  `base_url`, `auth`, transport, and pool; AshArcadic asks only for the handle.
+  Defines the callbacks that supply an `Arcadic.Conn` to an AshArcadic resource.
 
-      defmodule MyApp.ArcadicClient do
-        @behaviour AshArcadic.Client
-        @impl true
-        def conn, do: Arcadic.connect(url, "my_db", auth: {"root", pass})
+  Declare the implementing module with `client` in the resource's `arcade`
+  block. Implement `conn/0` for a fixed connection or `conn/1` to route by
+  tenant and context. The data layer prefers `conn/1` when both are available.
 
-        @impl true
-        def transport, do: Arcadic.Transport.HTTP
-      end
-
-  Implement `conn/1` for context-dependent routing. It receives the operation's
-  tenant and Ash context with the private context and top-level actor removed.
-  A context-independent client can implement `conn/0`; when both exist, `conn/1`
-  is used, including for operations with no tenant or context.
-
-  Declare `transport/0` when the client always uses one transport. Ash can
-  advertise `:for_update` when that declaration names the HTTP transport.
-  Connection routing still checks the actual transport when a lock runs.
-
-  Reference it from a resource: `arcade do client MyApp.ArcadicClient end`.
+  Implement `transport/0` when every route uses the same transport. Return
+  `Arcadic.Transport.HTTP` to advertise the `:for_update` lock.
   """
 
   @type routing_context :: %{tenant: term(), context: map()}

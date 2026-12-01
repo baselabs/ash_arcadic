@@ -38,6 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   validation for lock reads.
 - Adopt Ash's `mix check` tooling and REUSE licensing.
 
+### Documentation
+
+- Organize the AshArcadic guides and Livebook by task and add a compatibility table.
+
 ## [2.1.0] - 2026-11-29
 
 ### Changed
@@ -45,7 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The optional CDC sink accepts Replicant 2 as well as 1.6 (`>= 1.6.0 and < 3.0.0-0`); the
   lock moves to Replicant 2.0.0. The Replicant sink API the sink uses is unchanged between
   them. Replicant 2 supports PostgreSQL 15 through 19 and removes the wal2json decoder; see
-  the [CDC upgrade instructions](documentation/upgrading.md) before a host moves.
+  the [CDC upgrade instructions](documentation/how-to/upgrading.md#update-dependencies) before a host moves.
 
 ## [2.0.0] - 2026-11-29
 
@@ -87,7 +91,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and custom types need a backfill where the previous stored form differs from
   their declared native or embedded representation. Boolean values stored as `:atom`
   likewise move from JSON booleans to strings. See the [stored value upgrade
-  instructions](documentation/upgrading.md#stored-attribute-values) for the exact formats
+  instructions](documentation/how-to/upgrading.md#stored-attribute-values) for the exact formats
   and when the backfill needs the original typed value.
 
 ### Fixed
@@ -301,7 +305,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Rule-4 defense, and a symmetric lenient decode that still reads legacy
   embedded-document rows. The ≤26.9 32-level nesting cap is gone (60-level maps
   round-trip). Known upgrade fine print: `:map` equality/`in` filters match
-  new-format rows only (see `documentation/upgrading.md`).
+  new-format rows only (see [Migrate embedded maps](documentation/how-to/upgrading.md#migrate-embedded-maps)).
 - **Missing database across server lines.** arcadic 1.2.1 (a new dependency floor of
   `~> 1.2`) maps 26.10's 404 `DatabaseNotAvailableException` to the same
   `:database_not_found` reason ≤26.9 answered with 500
@@ -367,10 +371,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   defeated credential-override fixtures silently (URL creds win at the HTTP
   layer) and now raises at `Arcadic.connect/3` (arcadic 1.1.0 conflict
   guard); the suite is green under BOTH env shapes.
-- **Performance & tuning guide (R13)** — `documentation/performance.md`,
-  consolidating the previously scattered tuning one-liners, every
-  server-behavior claim probe-verified live on the pinned 26.8.1 before
-  documenting: buckets (a type without a `BUCKETS` clause gets a single bucket
+- The [performance guide](documentation/how-to/performance.md) consolidates
+  tuning guidance. Every
+  server behavior was checked on the pinned 26.8.1 before publication: buckets (a type without a `BUCKETS` clause gets a single bucket
   — probed via insert @rid clusters; the hard cap is 32, `BUCKETS 64` rejected
   "maximum is 32"; no ALTER-based widening on 26.8.1; 12-way concurrent
   `bulk_create` runs 100% on both a default and a `BUCKETS 32` type through
@@ -479,7 +482,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Docs build warnings: `documentation/telemetry.md`'s reference to the deliberately
+- Docs build warnings: text in the [telemetry reference](documentation/topics/operations/telemetry.md) about the
   hidden telemetry module no longer trips ex_doc's hidden-module link check (reworded);
   `SECURITY.md` added to the docs extras so README/CHANGELOG links to it resolve, and
   its own hidden-module reference reworded. `mix docs` now builds warning-free.
@@ -547,11 +550,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   1.20.3/29.0.5 so the optional-dep contract is checked by the newest compiler.
 - **New published guides** (hexdocs extras, linked from README):
   [SECURITY.md](SECURITY.md) (security posture + vulnerability reporting),
-  `documentation/troubleshooting.md` (the error catalog: every fail-closed error, its
+  the [troubleshooting guide](documentation/how-to/troubleshooting.md) (the error catalog: every fail-closed error, its
   cause, and its fix — incl. the newly-characterized ArcadeDB behavior that a `FULL_TEXT`
   index cannot be built over an implicitly auto-created property),
-  `documentation/telemetry.md` (the full event/measurements/metadata catalog and the
-  value-free metadata contract), `documentation/upgrading.md` (semver commitment,
+  the [telemetry reference](documentation/topics/operations/telemetry.md) (event and metadata catalog),
+  and the [upgrade guide](documentation/how-to/upgrading.md) (semantic versioning,
   0.2→1.0 path, the optional-`replicant` recompile dance, config knobs).
 - **Livebook tour expanded and re-verified end-to-end** (all 20 cells against live
   ArcadeDB 26.9.x on the 1.0 dep set): new sections for atomic updates, aggregates +

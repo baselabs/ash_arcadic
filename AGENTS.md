@@ -4,83 +4,36 @@ SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
 SPDX-License-Identifier: MIT
 -->
 
-# AshArcadic — AI Agent & Contributor Guide
+# AshArcadic contributor agent guide
 
-How to work effectively in this repo. This file is the *how* and is
-self-contained; its Critical Rules are binding. A fuller *what & why* charter is
-kept as a local, **unpublished** working doc at `docs/CHARTER.md` (not tracked).
-
-## What this is
-
-An Ash `DataLayer` for ArcadeDB — the "`ash_postgres` of ArcadeDB." It owns the
-Ash-native mechanism (multitenancy via `set_tenant/3`, sensitive-attribute
-verifiers, Cypher generation, traversal) and executes through the tenant-blind
-`arcadic` transport. It does **not** own transport, and does **not** re-implement
-Ash core's `multitenancy` DSL / tenant concept. For the current surface, read
-`usage-rules.md`, `README.md` and `livebooks/tour.livemd`.
+Follow these rules when changing AshArcadic. Read the user-facing
+[guides](README.md) for the product contract and
+[Contributing](CONTRIBUTING.md) for the contributor workflow.
 
 ## Architecture
 
-A `Spark.Dsl.Extension` implementing the `Ash.DataLayer` behaviour, exposing an
-`arcade do ... end` resource section. Learn the shape from `ash_postgres`,
-`ash_sqlite`, and — closest — the sibling `ash_age` (`../ash_age`), whose
-`data_layer.ex`, `multitenancy.ex`, `validate_sensitive.ex`, and
-`manual_relationships/traverse.ex` are the templates ported.
-
-An **optional** subsystem, `AshArcadic.Replicant.*` (`lib/ash_arcadic/replicant/`),
-adds a Postgres→ArcadeDB **effect-once CDC sink** — a graph resource declares itself a
-mirror target with the `AshArcadic.Replicant` extension (`replicant do source_table …
-tenant_attribute … end`), and the sink applies decoded `%Replicant.Transaction{}`s from
-the sibling `replicant` transport, co-committing an integer-LSN watermark with the
-mirrored writes. See `usage-rules.md` for the consumer contract.
+AshArcadic implements `Ash.DataLayer` as a Spark DSL extension. Keep tenancy,
+sensitive-attribute verification, and query compilation in the data layer.
+Use the tenant-blind `arcadic` client for transport. Keep the optional CDC
+implementation behind its existing Replicant compile gate.
 
 ## Critical rules
 
-**1. Parameters only; validate identifiers.** Every value reaches ArcadeDB as a
-bound `$param` (via `arcadic`); labels/db-names are allowlist-validated. Never
-interpolate into Cypher. This is what makes tenant/classification enforcement
-injection-safe.
+1. Bind every value as a Cypher parameter. Validate labels, database names,
+   and property names before using them in statement text.
+2. Fail closed when an operation requires a tenant and none is available.
+   Attribute-scoped traversal checks each node and, by default, each edge.
+3. Require binary storage for sensitive attributes unless skipped. The
+   tenant discriminator cannot be sensitive. The host encrypts values.
+4. Keep exception, log, and telemetry data structural. Redact property
+   values, primary keys, tenant-derived names, and Cypher before passing
+   failures to Ash.
+5. Use ArcadeDB's native `MERGE` for upserts. Preserve the documented
+   concurrency and uniqueness behavior.
+6. Use Arcadic for transport and sessions. Keep HTTP and protocol logic
+   at the client boundary.
 
-**2. Multitenancy is fail-closed.** A nil/blank tenant on a multitenant resource
-must fail closed (no query runs), never silently span tenants. Port `ash_age`'s
-posture: `:context` resolves a per-tenant namespace; `:attribute` scopes **every
-node on a path**, including in traversal — and, since Slice 2, **every edge** on
-the path by default (`scope_edges: false` opts out for out-of-band-edge graphs).
-
-**3. Sensitive = encrypted binary.** Enforce via verifier (port `ash_age`'s R1–R4):
-sensitive attrs must be binary-storage-typed (app-side-encrypted, AshCloak) or
-`skip`ped; the tenant discriminator is never `sensitive`. The verifier checks the
-type shape, not ciphertext — encryption is the host app's job.
-
-**4. Redact at the boundary.** Errors/logs carry structure only (operator + field,
-ArcadeDB error class) — never a PK, property value, tenant-derived name, or
-Cypher. Redact before Ash inspects a filter into logs.
-
-**5. `MERGE` is used here — unlike the AGE sibling.** ArcadeDB native OpenCypher
-`MERGE` is verified: idempotent upsert, `ON CREATE SET` vs `ON MATCH SET` for
-stub-vs-rich, `n += $props` for property merge. **Do not** copy `ash_age`'s
-"never use MERGE" rule (that is an Apache AGE bug — different engine).
-
-**6. Transport goes through `arcadic` only.** Never open an HTTP call or session
-here. If you need a new transport capability, add it to `arcadic` (keeping it
-tenant-blind) and consume it.
-
-## The verified ArcadeDB substrate
-
-Lives in `arcadic`'s `AGENTS.md` (the HTTP contract: command endpoint, the
-`begin`-needs-no-body gotcha, `arcadedb-session-id` header, `@`-prefixed
-result-tag stripping, `MERGE` primitives, readiness 204). Don't duplicate it
-here — read it there.
-
-## Ash data-layer callbacks (target surface)
-
-`can?/2` (declare `:multitenancy`, `:transact`, filter/sort/limit capabilities),
-`run_query/2`, `create/2`, `update/2`, `destroy/2`, `bulk_create/3`,
-`set_tenant/3`, and transaction callbacks — each compiling to parameterized
-Cypher run via `Arcadic`. Traversal ships as an Ash manual relationship. Generate
-DSL docs with `mix spark.cheat_sheets --extensions AshArcadic.DataLayer,AshArcadic.Replicant`.
-
-## Workflow
+## Build and test
 
 Make the change, run the tests that cover it, and commit with named paths. Nobody pushes
 `main`. A commit lands through one CI run on `kci/<full sha>`; that workflow's final
@@ -132,8 +85,8 @@ the restored PLT. The compatibility lanes run `mix compile --force --warnings-as
 `mix credo --strict`, and `mix test --warnings-as-errors --include integration` against a
 live, digest-pinned ArcadeDB. After fetching locked dependencies, `elixir scripts/ci_host_mode.exs`
 reads every locked dependency's own Elixir requirement: an optional dependency whose chain
-needs a newer Elixir is removed and unlocked in the disposable checkout, and a required one
-fails the build. Lanes whose Elixir satisfies `replicant` run all CDC tests; the floor
+needs a newer Elixir is removed along with its lock entry in the disposable checkout.
+A required dependency that needs a newer Elixir fails the build. Lanes whose Elixir satisfies `replicant` run all CDC tests; the floor
 compiles and tests the replicant-free tree. ci.yml's `without-optional` job runs
 `ci_host_mode.exs --without-optional` on the default toolchain and compiles
 (`--force --warnings-as-errors`) and unit-tests the tree with every optional dependency
@@ -147,8 +100,7 @@ The canary runs both the suite and notebooks against `latest`. The `qualified` j
 on the reusable workflow, so both must pass. Run the checks that cover your change.
 Every job fetches with `mix deps.get --check-locked`, so a `mix.lock` that does not match
 `mix.exs` fails CI: commit lock changes with the change that causes them. Only the host
-check then removes and unlocks optional dependencies; those edits never leave its disposable
-checkout.
+check removes optional dependencies and their lock entries in its disposable checkout.
 
 `.tool-versions` is the only home for Elixir and Erlang versions: the first of each is the
 default every workflow runs on, and each further Elixir build, paired with its Erlang by OTP
@@ -160,8 +112,7 @@ never in a workflow.
 - Update `CHANGELOG.md` under `[Unreleased]` when behavior, a dependency or a contract changes;
   other docs only when a contract changes.
 
-The Hex package includes `livebooks/`, and every notebook there is an ExDoc extra in the
-Livebooks group.
+Keep shipped notebooks in `documentation/tutorials/` and publish them as ExDoc tutorials.
 
 ## CI/CD and releases
 
@@ -171,7 +122,7 @@ repository. Re-read them whenever you touch a workflow, a Dockerfile, a release 
 secret. This file points at them and does not copy them.
 
 - **Your part ends at `main`.** A change lands only through the landing run on `kci/<full sha>`
-  (see Workflow). Never release, deploy, publish, tag a version, dispatch a workflow, push an
+  (see Build and test). Never release, deploy, publish, tag a version, dispatch a workflow, push an
   image by hand, or handle a release, publish or CI key. When something should go out, send
   infra one message with the repository, full `release_commit`, version, and green
   qualification run. CI uses the pinned shared Hex action to qualify the package declared
@@ -190,8 +141,7 @@ secret. This file points at them and does not copy them.
   problem goes to infra, not around it.
 - **Where checks run:** this repository is public, so it never uses a self-hosted runner or
   the build machine, and nothing that compiles or tests runs on a maintainer's workstation.
-  Its checks run on GitHub-hosted runners: push the branch as `kci/<topic>` (ci.yml starts on
-  `kci/**`), read that run, fix forward, and delete `kci/<topic>` once the change has landed.
+  Its checks run on GitHub-hosted runners. Use the work-branch and qualification routes above.
   A secret never appears on a command line, in a log or in a message; if you see one exposed,
   tell infra where it sits without copying the value. Never list process arguments (no `ps`
   with `args` or `-f`, no `/proc/*/cmdline`).
@@ -208,12 +158,12 @@ secret. This file points at them and does not copy them.
   to `async: false` until proven otherwise. CI starts a disposable, digest-pinned
   server and sets `ARCADIC_TEST_URL` and `ARCADIC_TEST_PASSWORD` for the live suite.
 
-- **Notebooks** (`livebooks/**/*.livemd`): run each in its own VM with
-  `elixir scripts/run_notebook.exs livebooks/tour.livemd`. The runner preserves cell bindings
+- **Notebooks** (`documentation/tutorials/**/*.livemd`): run each in its own VM with
+  `elixir scripts/run_notebook.exs documentation/tutorials/tour.livemd`. The runner preserves cell bindings
   and aliases, rewrites `:ash_arcadic` to this checkout, and uses its `mix.exs` requirements
   for other declared dependencies; unrelated dependencies stay as written.
   Set `ARCADEDB_URL` and `ARCADEDB_PASSWORD` for a live ArcadeDB; the tour creates and drops
-  its own throwaway database and needs no Postgres or extra server plugins.
+  its own temporary database. It needs only ArcadeDB.
 
 ## Docs & lifecycle-artifact policy
 
@@ -222,10 +172,6 @@ metadata (or current requirements before publication).
 
 - **Tracked / published:** `AGENTS.md` (there is no `CLAUDE.md`),
   `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `usage-rules.md`,
-  `LICENSE`, `livebooks/`, and `documentation/` (published guides + generated
-  DSL cheat sheets).
-- **Never tracked:** the project charter (`docs/CHARTER.md`) plus brainstorm
-  specs, plans, exec notes, reviews, and handoffs — under `/docs/`, which is
-  **gitignored** (the `ash_age` convention). Keep them there.
-- **Instruction history:** `docs/reference/agent-history.md` (force-tracked) holds dated
-  narratives and superseded instructions moved out of this file; not binding.
+  `LICENSE`, and `documentation/` (tutorials, guides, and generated DSL reference).
+- Keep the charter, plans, reviews, and handoffs under the ignored `docs/` directory.
+  Keep the public repository's roadmap in the ignored `.kimosabe/ROADMAP.md`.
