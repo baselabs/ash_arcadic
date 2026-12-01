@@ -24,6 +24,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateFullTextIndexTest do
     assert [%FullTextIndex{name: :document_text, properties: [:title, :body]} = index] =
              Info.full_text_indexes(resource)
 
+    assert index.__identifier__ == :document_text
     assert Info.full_text_index(resource, :document_text) == index
     assert Info.full_text_index(resource, :body) == nil
   end

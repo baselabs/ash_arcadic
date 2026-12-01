@@ -11,6 +11,7 @@ defmodule AshArcadic.DataLayer.EdgeDslTest do
 
   test "Info.edges/1 returns the declared %AshArcadic.Edge{}" do
     assert [%AshArcadic.Edge{} = edge] = Info.edges(EdgeAttrPerson)
+    assert edge.__identifier__ == :friends
     assert edge.name == :friends
     assert edge.label == :KNOWS
     assert edge.direction == :outgoing

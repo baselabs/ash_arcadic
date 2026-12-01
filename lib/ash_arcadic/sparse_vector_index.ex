@@ -22,6 +22,7 @@ defmodule AshArcadic.SparseVectorIndex do
     :name,
     :tokens,
     :weights,
+    __identifier__: nil,
     __spark_metadata__: nil
   ]
 

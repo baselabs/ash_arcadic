@@ -21,6 +21,7 @@ defmodule AshArcadic.VectorIndex do
     :name,
     :dimensions,
     similarity: :cosine,
+    __identifier__: nil,
     __spark_metadata__: nil
   ]
 

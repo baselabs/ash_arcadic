@@ -21,6 +21,7 @@ defmodule AshArcadic.Edge do
     properties: [],
     identity: [],
     multiple?: false,
+    __identifier__: nil,
     __spark_metadata__: nil
   ]
 

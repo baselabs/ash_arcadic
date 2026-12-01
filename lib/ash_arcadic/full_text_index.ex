@@ -13,7 +13,7 @@ defmodule AshArcadic.FullTextIndex do
   `:string` or `:ci_string` attribute.
   """
 
-  defstruct [:name, :properties, __spark_metadata__: nil]
+  defstruct [:name, :properties, __identifier__: nil, __spark_metadata__: nil]
 
   @type t :: %__MODULE__{name: atom(), properties: [atom(), ...]}
 end
