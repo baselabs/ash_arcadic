@@ -73,5 +73,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateGraphOptions do
   end
 
   defp error(module, path, location, message),
-    do: {:error, DslError.exception(module: module, path: path, location: location, message: message)}
+    do:
+      {:error,
+       DslError.exception(module: module, path: path, location: location, message: message)}
 end

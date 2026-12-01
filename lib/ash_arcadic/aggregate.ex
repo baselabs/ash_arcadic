@@ -241,7 +241,10 @@ defmodule AshArcadic.Aggregate do
 
   # ORDER BY prefix for :first (uses the aggregate's query.sort; empty → no prefix,
   # first is arbitrary per Ash). Only :first needs a WITH-projection before RETURN.
-  defp order_prefix(%Ash.Query.Aggregate{kind: :first, query: %{sort: [_ | _] = sort}}, resource) do
+  defp order_prefix(
+         %Ash.Query.Aggregate{kind: :first, query: %{sort: [_ | _] = sort}},
+         resource
+       ) do
     order =
       Enum.map_join(sort, ", ", fn {field, dir} ->
         d = if dir == :desc, do: "DESC", else: "ASC"

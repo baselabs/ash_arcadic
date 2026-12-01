@@ -1205,8 +1205,13 @@ defmodule AshArcadic.DataLayer do
          {:sparse, type, Info.property_name(resource, tp), Info.property_name(resource, wp), qt,
           qw, k}
 
-  defp fuse_arm_spec(resource, type, %{kind: :fulltext, properties: props, text_query: text, k: k}),
-    do: {:fulltext, type, Enum.map(props, &Info.property_name(resource, &1)), text, k}
+  defp fuse_arm_spec(resource, type, %{
+         kind: :fulltext,
+         properties: props,
+         text_query: text,
+         k: k
+       }),
+       do: {:fulltext, type, Enum.map(props, &Info.property_name(resource, &1)), text, k}
 
   # Composes `n.<attr> = $vtenant` from the resource's multitenancy attribute + the ToTenant-normalized
   # tenant (S9P2 CV-5), mirroring update_many_scope/3. The attribute NAME is identifier-validated;
@@ -3419,7 +3424,9 @@ defmodule AshArcadic.DataLayer do
       :attribute ->
         attr = Ash.Resource.Info.multitenancy_attribute(resource)
         {m, f, a} = Ash.Resource.Info.multitenancy_parse_attribute(resource)
-        value = Cast.serialize_value(apply(m, f, [tenant | a]), Info.attribute_types(resource)[attr])
+        value =
+          Cast.serialize_value(apply(m, f, [tenant | a]), Info.attribute_types(resource)[attr])
+
         attr_name = validated_property(resource, attr)
         {pattern, "n.#{attr_name} = $tenant", %{"tenant" => value}}
 
@@ -3913,7 +3920,8 @@ defmodule AshArcadic.DataLayer do
     {:error, Ash.Error.Changes.InvalidChanges.exception(message: redact_db_error(error))}
   end
 
-  def write_request_error(operation, error), do: backend_failure(operation, redact_db_error(error))
+  def write_request_error(operation, error),
+    do: backend_failure(operation, redact_db_error(error))
 
   @doc false
   def backend_failure(operation, reason),

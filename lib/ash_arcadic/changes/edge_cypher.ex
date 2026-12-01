@@ -81,7 +81,8 @@ defmodule AshArcadic.Changes.EdgeCypher do
     resource
     |> Ash.Resource.Info.primary_key()
     |> Map.new(fn f ->
-      {Info.property_name(resource, f), Cast.serialize_value(Map.get(record, f), Map.get(types, f))}
+      {Info.property_name(resource, f),
+       Cast.serialize_value(Map.get(record, f), Map.get(types, f))}
     end)
   end
 

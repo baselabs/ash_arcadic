@@ -15,7 +15,8 @@ defmodule AshArcadic.Preparations.VectorSearchTest do
     assert {:ok, [1, 0.5]} = VectorSearch.validate_weights([1, 0.5])
 
     for weights <- [1, [1, :invalid], [1 | :invalid]] do
-      assert {:error, "weights must be a list of numbers"} = VectorSearch.validate_weights(weights)
+      assert {:error, "weights must be a list of numbers"} =
+               VectorSearch.validate_weights(weights)
     end
   end
 

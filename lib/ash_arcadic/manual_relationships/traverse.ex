@@ -493,6 +493,7 @@ defmodule AshArcadic.ManualRelationships.Traverse do
       for %{name: name, public?: true} <- action.arguments,
           key <- [name, to_string(name)],
           do: key
+
     args = Map.take(context.query.params, public_keys)
 
     dest
@@ -632,7 +633,8 @@ defmodule AshArcadic.ManualRelationships.Traverse do
     do:
       QueryFailed.exception(
         query: "ArcadeDB traversal",
-        reason: "traversal across resources with incompatible multitenancy discriminators is unsupported"
+        reason:
+          "traversal across resources with incompatible multitenancy discriminators is unsupported"
       )
 
   defp traverse_error({:unencodable_id, field}),
