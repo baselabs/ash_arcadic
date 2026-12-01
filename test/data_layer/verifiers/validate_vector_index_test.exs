@@ -31,7 +31,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateVectorIndexTest do
     end
   end
 
-  test "V1: a vector_index over an undeclared attribute fails closed" do
+  test "a vector_index over an undeclared attribute fails closed" do
     err =
       assert_dsl_error %Spark.Error.DslError{path: [:arcade, :vector_index]} do
         defmodule Elixir.AshArcadic.Test.VecV1 do
@@ -54,7 +54,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateVectorIndexTest do
     assert err.message =~ "not a declared attribute"
   end
 
-  test "V1: a vector_index over a skipped attribute fails closed" do
+  test "a vector_index over a skipped attribute fails closed" do
     err =
       assert_dsl_error %Spark.Error.DslError{path: [:arcade, :vector_index]} do
         defmodule Elixir.AshArcadic.Test.VecSkip do
@@ -79,7 +79,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateVectorIndexTest do
     assert err.message =~ "skip"
   end
 
-  test "V2: a vector_index over a sensitive attribute fails closed" do
+  test "a vector_index over a sensitive attribute fails closed" do
     # `:binary` passes the sensitive verifier (binary-storage), so only THIS verifier
     # errors — isolating the V2 (sensitive) branch on path [:arcade, :vector_index].
     err =
@@ -106,7 +106,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateVectorIndexTest do
     assert err.message =~ "sensitive"
   end
 
-  test "V3: a vector_index over a scalar (non-array) attribute fails closed" do
+  test "a vector_index over a scalar (non-array) attribute fails closed" do
     err =
       assert_dsl_error %Spark.Error.DslError{path: [:arcade, :vector_index]} do
         defmodule Elixir.AshArcadic.Test.VecScalar do

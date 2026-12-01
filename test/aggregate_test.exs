@@ -179,7 +179,7 @@ defmodule AshArcadic.AggregateTest do
                "MATCH (n:Person) WITH n ORDER BY n.amount DESC RETURN head(collect(n.amount)) AS agg0, count(n.amount) AS agg0_card"
     end
 
-    test "per-aggregate filter is ANDed onto the base filter (C2)" do
+    test "per-aggregate filter is ANDed onto the base filter" do
       # base filter scopes tenant; the aggregate's own filter (age == 5) is distinct.
       # Uses AshArcadic.Test.Basic's EXISTING :age integer attribute — Basic's attribute_map
       # is pinned by skeleton_test.exs (== assertion), so do NOT add attributes to Basic.
@@ -305,12 +305,12 @@ defmodule AshArcadic.AggregateTest do
       assert Aggregate.decode(rows, agg_with_default(:sum, nil, field: :amount), @types) == 150
     end
 
-    test "empty sum → struct default (nil), NOT ArcadeDB's 0 (probe G7)" do
+    test "an empty sum uses the aggregate default" do
       rows = [%{"agg0" => 0, "agg0_card" => 0}]
       assert Aggregate.decode(rows, agg_with_default(:sum, nil, field: :amount), @types) == nil
     end
 
-    test "empty sum with caller default: 0 → 0 (honors struct default_value, C1)" do
+    test "an empty sum uses an explicit zero default" do
       rows = [%{"agg0" => 0, "agg0_card" => 0}]
       assert Aggregate.decode(rows, agg_with_default(:sum, 0, field: :amount), @types) == 0
     end
@@ -354,7 +354,7 @@ defmodule AshArcadic.AggregateTest do
     end
   end
 
-  describe "run_aggregate_query/3 — relationship-path aggregate (Slice-4 standalone fail-closed)" do
+  describe "run_aggregate_query/3 — relationship-path aggregate" do
     test "a non-empty relationship_path fails closed value-free, BEFORE resolving a conn" do
       # AshArcadic.Test.Basic uses MockClient (no app-env fetch); the rel-path guard fires in
       # do_run_aggregate BEFORE read_conn, so no live server is needed for this unit assertion.

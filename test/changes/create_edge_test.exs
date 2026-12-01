@@ -105,7 +105,7 @@ defmodule AshArcadic.Changes.CreateEdgeTest do
     end
   end
 
-  describe "edge_properties/2 (R4 runtime half + sparse + arg-type serialization)" do
+  describe "edge_properties/2" do
     defp changeset(args, action_args) do
       %Ash.Changeset{
         resource: EdgeAttrPerson,
@@ -124,7 +124,7 @@ defmodule AshArcadic.Changes.CreateEdgeTest do
                EdgeCypher.properties(cs, %AshArcadic.Edge{properties: [:since, :weight]})
     end
 
-    test "R4 runtime: a sensitive prop with a non-binary arg fails closed value-free (names key only)" do
+    test "a sensitive prop with a non-binary arg fails closed value-free (names key only)" do
       cs = %Ash.Changeset{
         resource: AshArcadic.Test.EdgeSensitivePerson,
         arguments: %{secret: "plaintext"},
@@ -135,7 +135,7 @@ defmodule AshArcadic.Changes.CreateEdgeTest do
                EdgeCypher.properties(cs, %AshArcadic.Edge{properties: [:secret]})
     end
 
-    test "R4 runtime: a sensitive prop with an UNDECLARED arg fails closed value-free (no crash)" do
+    test "a sensitive prop with an UNDECLARED arg fails closed value-free (no crash)" do
       # :secret is sensitive on EdgeSensitivePerson, value present, but the action
       # declares no `:secret` argument → type resolves nil. Must return {:error, :secret}
       # (the designed value-free path), NOT raise UndefinedFunctionError.
@@ -149,7 +149,7 @@ defmodule AshArcadic.Changes.CreateEdgeTest do
                EdgeCypher.properties(cs, %AshArcadic.Edge{properties: [:secret]})
     end
 
-    test "run/3: R4 guard fires BEFORE the empty-`to:` no-op (spec S2-12)" do
+    test "sensitive edge properties are checked even when no destination is given" do
       # :secret is sensitive on EdgeSensitivePerson, declared here as a PLAINTEXT
       # :string arg, and `to:` resolves to [] (no destination). The R4 guard must fire
       # regardless of the empty `to:` — a `dest_ids == []` early-return would silently

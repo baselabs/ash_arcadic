@@ -11,10 +11,7 @@ defmodule AshArcadic.DataLayer.Transformers.EnsureLabelled do
 
   alias Spark.Dsl.Transformer, as: Tx
 
-  def after?(_), do: false
-
-  def before?(_), do: false
-
+  @impl true
   def transform(dsl_state) do
     case Tx.fetch_option(dsl_state, [:arcade], :label) do
       {:ok, _label} ->

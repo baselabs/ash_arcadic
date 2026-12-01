@@ -88,7 +88,7 @@ defmodule AshArcadic.DataLayer.VectorSearchTest do
     # A MIS-KINDED stash (sparse KIND with dense SHAPE, no tokens_property) must now be caught by the
     # per-kind malformed guard as "malformed" — NOT dot-accessed into a KeyError that inspects+leaks
     # the query vector (B1 plan-review). Kind+shape validate together.
-    test "a mis-kinded stash (sparse kind, dense shape) fails closed malformed, value-free (B1)" do
+    test "a sparse search request with dense fields fails with a value-free error" do
       result = run(vquery(vector_search: %{@dense | kind: :sparse}))
       assert {:error, _} = result
       assert message(result) =~ "malformed"

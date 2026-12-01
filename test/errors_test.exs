@@ -36,7 +36,7 @@ defmodule AshArcadic.ErrorsTest do
     refute msg =~ "on field"
   end
 
-  test "UnsupportedFilter structurally carries no value/reason field (Rule 4 tripwire)" do
+  test "UnsupportedFilter structurally carries no value/reason field" do
     err = UnsupportedFilter.exception(operator: Ash.Query.Operator.Eq, field: :email)
 
     refute Map.has_key?(err, :value)

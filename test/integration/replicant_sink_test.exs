@@ -279,7 +279,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
       end
     end
 
-    describe "snapshot bootstrap (Ch3) + batch atomicity/redo" do
+    describe "snapshot bootstrap and atomic batch retries" do
       # PROOF 4 — Snapshot bootstrap materializes the FULL pre-existing state, NON-VACUOUS.
       #
       # An empty-checkpoint start bootstraps the whole pre-slot state via the snapshot callbacks

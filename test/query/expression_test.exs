@@ -66,7 +66,7 @@ defmodule AshArcadic.Query.ExpressionTest do
     assert {:ok, _q, "(n.a > n.b)"} = E.translate(gt, q())
   end
 
-  test "TRIPWIRE: a sensitive-field Ref fails closed value-free — in EVERY node position" do
+  test "a sensitive-field Ref fails closed value-free — in EVERY node position" do
     cond = %Ash.Query.Operator.GreaterThan{left: ref(:a), right: ref(:b)}
 
     for expr <- [
@@ -87,7 +87,7 @@ defmodule AshArcadic.Query.ExpressionTest do
     end
   end
 
-  test "TRIPWIRE: a non-stored (skip) Ref fails closed in a CASE branch and a function argument" do
+  test "a non-stored (skip) Ref fails closed in a CASE branch and a function argument" do
     cond = %Ash.Query.Operator.GreaterThan{left: ref(:a), right: ref(:b)}
 
     for expr <- [
@@ -98,7 +98,7 @@ defmodule AshArcadic.Query.ExpressionTest do
     end
   end
 
-  test "TRIPWIRE: a nested aggregate Ref inside arithmetic (count_agg + 1) fails closed value-free" do
+  test "a nested aggregate Ref inside arithmetic (count_agg + 1) fails closed value-free" do
     # The C6 recursive re-classification: an aggregate Ref embedded in an arithmetic operand still
     # hits the aggregate reject clause on recursion — never emits n.<agg_name> (silent wrong result).
     agg_ref = %Ash.Query.Ref{attribute: %Ash.Query.Aggregate{name: :cnt, kind: :count}}
@@ -106,17 +106,17 @@ defmodule AshArcadic.Query.ExpressionTest do
     assert {:error, %UnsupportedFilter{}} = E.translate(expr, q())
   end
 
-  test "TRIPWIRE: a non-stored (skip) Ref and a :decimal/:binary Ref fail closed value-free" do
+  test "a non-stored (skip) Ref and a :decimal/:binary Ref fail closed value-free" do
     assert {:error, %UnsupportedFilter{}} = E.translate(ref(:computed), q())
     assert {:error, %UnsupportedFilter{}} = E.translate(ref(:amount), q())
   end
 
-  test "TRIPWIRE: an aggregate Ref fails closed value-free" do
+  test "an aggregate Ref fails closed value-free" do
     agg = %Ash.Query.Ref{attribute: %Ash.Query.Aggregate{name: :cnt, kind: :count}}
     assert {:error, %UnsupportedFilter{}} = E.translate(agg, q())
   end
 
-  test "TRIPWIRE: a relationship-path Ref fails closed value-free (would mistranslate to source node)" do
+  test "a relationship-path Ref fails closed value-free (would mistranslate to source node)" do
     # A related-node property (author.first): non-empty relationship_path. The local-attr clause only
     # guards the SOURCE resource, so translating this as n.first silently reads the wrong node.
     rel_ref = %Ash.Query.Ref{relationship_path: [:author], attribute: Info.attribute(R, :first)}
@@ -204,7 +204,7 @@ defmodule AshArcadic.Query.ExpressionTest do
     assert {:ok, _q, "(n.first + n.last)"} = E.translate(typed, q())
   end
 
-  test "TRIPWIRE: a Type cast over a sensitive Ref still fails closed value-free (inner guard re-applies)" do
+  test "a Type cast over a sensitive Ref still fails closed value-free (inner guard re-applies)" do
     typed = fn_expr(Ash.Query.Function.Type, [ref(:secret), Ash.Type.String, []])
     assert {:error, %UnsupportedFilter{}} = E.translate(typed, q())
   end

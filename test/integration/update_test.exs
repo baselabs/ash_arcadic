@@ -32,7 +32,7 @@ defmodule AshArcadic.Integration.UpdateTest do
     assert updated.age == 2
   end
 
-  test "TRIPWIRE: renaming a writable PK matches on the ORIGINAL key (get_data), not the pending one" do
+  test "renaming a writable PK matches on the ORIGINAL key (get_data), not the pending one" do
     p = create(%{id: "k1", name: "A"})
 
     {:ok, updated} =
@@ -53,8 +53,7 @@ defmodule AshArcadic.Integration.UpdateTest do
              p |> Ash.Changeset.for_update(:update, %{name: "B"}) |> Ash.update()
   end
 
-  test "TRIPWIRE: an update matching 2+ rows for one PK fails closed as BackendFailed (never picks one)",
-       %{admin: admin} do
+  test "an update matching multiple rows for one PK returns a backend failure", %{admin: admin} do
     for _ <- 1..2,
         do:
           Arcadic.command!(admin, "CREATE (n:CrudPerson $p) RETURN n", %{

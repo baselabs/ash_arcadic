@@ -326,9 +326,9 @@ defmodule AshArcadic.Query do
       end)
 
     rep_order = if query.distinct_sort == [], do: query.sort, else: query.distinct_sort
+
     rep_stage =
       if rep_order == [], do: [], else: ["WITH n"] ++ build_order_by(rep_order, query.resource)
-
 
     rep_stage ++ ["WITH " <> Enum.join(with_keys ++ ["collect(n)[0] AS n"], ", ")]
   end

@@ -43,7 +43,7 @@ defmodule AshArcadic.Integration.MultitenancyAttributeTest do
     assert Enum.map(org2, & &1.name) == ["B"]
   end
 
-  test "TRIPWIRE: a fabricated cross-tenant update/destroy is denied — the injected discriminator scopes the WHERE to 0 rows (StaleRecord), never a silent unscoped mutation" do
+  test "a cross-tenant update and destroy return stale-record errors" do
     {:ok, victim} =
       AttributeDoc
       |> Ash.Changeset.for_create(:create, %{id: "a1", name: "A"}, tenant: "org1")

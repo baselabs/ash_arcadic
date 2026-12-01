@@ -119,7 +119,7 @@ defmodule AshArcadic.TraversalAggregateTest do
              TraversalAggregate.fold(recs, agg(:list, :secret), bin_types)
   end
 
-  test "guard: include_nil? on list is HONORED (not fail-closed like the Slice-3 flat path)" do
+  test "the traversal list aggregate honors include_nil?" do
     assert {:ok, _} =
              TraversalAggregate.fold(recs(), agg(:list, :name, include_nil?: true), types())
   end

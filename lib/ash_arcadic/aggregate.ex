@@ -132,6 +132,7 @@ defmodule AshArcadic.Aggregate do
          {:ok, query, agg_clause} <- translate_agg_filter(base, agg) do
       label = Identifier.validate!(base.label)
       order = order_prefix(agg, base.resource)
+
       storage_agg =
         if agg.field, do: %{agg | field: Info.property_name(base.resource, agg.field)}, else: agg
 

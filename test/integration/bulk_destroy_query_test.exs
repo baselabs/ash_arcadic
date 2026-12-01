@@ -32,7 +32,7 @@ defmodule AshArcadic.Integration.BulkDestroyQueryTest do
     assert remaining == ["p2"]
   end
 
-  test "return_records? true captures the deleted rows' properties (pre-delete, P3)" do
+  test "return_records? returns properties captured before deletion" do
     result =
       CrudPerson
       |> Ash.Query.filter(age == 30)
@@ -43,7 +43,7 @@ defmodule AshArcadic.Integration.BulkDestroyQueryTest do
     assert Enum.all?(result.records, &(&1.id in ["p1", "p3"]))
   end
 
-  test "empty-match bulk destroy is a no-op (NOT StaleRecord) — spec D2" do
+  test "bulk destroy succeeds when the query matches no records" do
     result =
       CrudPerson
       |> Ash.Query.filter(age == 999)

@@ -85,7 +85,7 @@ defmodule AshArcadic.Query.WriteTest do
     assert {:error, %UnsupportedFilter{field: :amount}} = Write.build_set(CrudPerson, cs, %{})
   end
 
-  test "atomic SET targeting a SENSITIVE field fails closed value-free (spec §7.1 — no plaintext to encrypted-binary)" do
+  test "atomic SET targeting a SENSITIVE field fails closed value-free" do
     # :secret is CalcPerson's sensitive :binary attribute. An atomic SET with a BENIGN literal RHS
     # (1 + 1) would emit `n.secret = 2` — raw plaintext into an app-side-encrypted field — because
     # Expression only guards RHS *refs*, not the LHS target. The reject must come from build_set's

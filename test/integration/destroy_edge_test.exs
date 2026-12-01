@@ -88,7 +88,7 @@ defmodule AshArcadic.Integration.DestroyEdgeTest do
     refute message =~ "0xFF"
   end
 
-  test "a :both edge is deletable from the OTHER endpoint (either orientation, spec §6.2)", %{
+  test "a :both edge is deletable from the OTHER endpoint", %{
     admin: admin
   } do
     {:ok, a} = create_person("a", "org1")

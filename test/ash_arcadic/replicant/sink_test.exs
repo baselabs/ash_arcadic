@@ -131,12 +131,12 @@ if Code.ensure_loaded?(Replicant.Sink) do
         assert FullSink.checkpoint() == {:ok, 42}
       end
 
-      test "returns {:ok, nil} for a never-applied slot (the F1 empty case)" do
+      test "returns {:ok, nil} for a never-applied slot" do
         assert EmptySink.checkpoint() == {:ok, nil}
       end
     end
 
-    describe "Pipeline.start_mode/1 — Ch3: snapshot on empty, resume otherwise" do
+    describe "Pipeline.start_mode/1 for snapshot and resume" do
       test "an EMPTY checkpoint ({:ok, nil}) selects snapshot: true (bootstrap the full state)" do
         assert Pipeline.start_mode(EmptySink) == [snapshot: true]
       end

@@ -31,8 +31,7 @@ defmodule AshArcadic.Integration.TraverseTest do
     )
   end
 
-  test "TRIPWIRE: :attribute traversal scopes EVERY path node — mis-tenanted nodes at depth 1/2/3 excluded; in-tenant chain kept",
-       %{admin: admin} do
+  test "attribute traversal scopes nodes at every depth", %{admin: admin} do
     # org1 chain p1->p2->p3->p4 ; org2 branches hanging off each depth.
     p1 = create_attr("p1", "org1", "P1")
     for {id, n} <- [{"p2", "P2"}, {"p3", "P3"}, {"p4", "P4"}], do: create_attr(id, "org1", n)
@@ -57,8 +56,7 @@ defmodule AshArcadic.Integration.TraverseTest do
     refute "X3" in names
   end
 
-  test "TRIPWIRE: an in-tenant node reachable ONLY through an out-of-tenant INTERMEDIATE is excluded (distinguishes full-path ALL(nodes(p)) from endpoint-only scoping)",
-       %{admin: admin} do
+  test "traversal cannot reach an in-tenant node through another tenant", %{admin: admin} do
     # p1(org1) -> p2(org1, valid) ; p1 -> xm(org2 INTERMEDIATE) -> pl(org1 leaf). pl is
     # org1, but its ONLY path from p1 passes through the org2 node xm. The full-path
     # ALL(x IN nodes(p) WHERE x.org_id=$tenant) predicate EXCLUDES pl; a weaker
@@ -83,8 +81,7 @@ defmodule AshArcadic.Integration.TraverseTest do
     refute "XM" in names
   end
 
-  test "TRIPWIRE: :both (undirected) traversal scopes every node too — the org2 intermediate excludes the in-tenant leaf",
-       %{admin: admin} do
+  test "undirected traversal scopes intermediate nodes by tenant", %{admin: admin} do
     # Same intermediate-hop graph loaded through the :both (undirected) relationship. Proves
     # the ALL(x IN nodes(p)) predicate is DIRECTION-INDEPENDENT (closeout probe-confirmed):
     # pl is reachable from p1 undirected via xm(org2), but the org2 node fails the predicate.
@@ -106,8 +103,7 @@ defmodule AshArcadic.Integration.TraverseTest do
     refute "XM" in names
   end
 
-  test "TRIPWIRE: a fabricated wrong-tenant load returns nothing (the SEED node is scoped too)",
-       %{admin: admin} do
+  test "traversal returns no paths when the source belongs to another tenant", %{admin: admin} do
     p1 = create_attr("p1", "org1", "P1")
     create_attr("p2", "org1", "P2")
     attr_edge(admin, "p1", "p2", "org1")

@@ -43,7 +43,7 @@ defmodule AshArcadic.TelemetryTest do
              %{resource: Foo, properties?: true}
   end
 
-  test "the create_edge span emits in_transaction? in its stop metadata (spec §9)" do
+  test "the create_edge span emits in_transaction? in its stop metadata" do
     ref = :telemetry_test.attach_event_handlers(self(), [[:ash_arcadic, :create_edge, :stop]])
 
     # Drive CreateEdge.run through the R4-error path (plaintext sensitive prop, empty

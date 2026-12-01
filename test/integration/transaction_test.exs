@@ -56,7 +56,7 @@ defmodule AshArcadic.Integration.TransactionTest do
   # CV3 residual closure: a duplicate-PK update matches 2 rows → BackendFailed; inside a
   # transaction the multi-SET rolls back. Non-vacuous: both rows keep name "orig", NOT
   # "changed" — proving the mutate-then-error write was discarded (the Plan-2 residual).
-  test "a multi-row update inside a transaction rolls the multi-SET back (CV3)", %{admin: admin} do
+  test "a multi-row update inside a transaction rolls the multi-SET back", %{admin: admin} do
     for _ <- 1..2, do: Arcadic.command!(admin, "CREATE (n:CrudPerson {id:'dup', name:'orig'})")
     {:ok, [record | _]} = Ash.read(CrudPerson)
 

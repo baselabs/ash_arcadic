@@ -61,7 +61,7 @@ defmodule AshArcadic.DataLayer.CanTest do
     assert DL.can?(AshArcadic.Test.Basic, :async_engine)
   end
 
-  test ":bulk_create_with_partial_success reflects the D9 probe (default false — whole-batch atomic)" do
+  test ":bulk_create_with_partial_success reflects whole-batch atomicity" do
     refute AshArcadic.DataLayer.can?(
              AshArcadic.Test.CrudPerson,
              :bulk_create_with_partial_success
@@ -74,14 +74,14 @@ defmodule AshArcadic.DataLayer.CanTest do
     end
   end
 
-  test "transact is true (Plan 3)" do
+  test "transact is true" do
     assert DL.can?(AshArcadic.Test.Basic, :transact)
     assert DL.can?(AshArcadic.Test.Basic, {:lock, :for_update})
     refute DL.can?(AshArcadic.Test.Basic, {:lock, :for_share})
     refute DL.can?(AshArcadic.Test.BoltNode, {:lock, :for_update})
   end
 
-  test "traverse is true (Plan 4)" do
+  test "traverse is true" do
     assert DL.can?(AshArcadic.Test.Basic, :traverse)
   end
 
@@ -178,7 +178,7 @@ defmodule AshArcadic.DataLayer.CanTest do
     assert DL.can?(AshArcadic.Test.Basic, {:filter_expr, 101})
   end
 
-  test "filter_relationship: true for STANDARD rels (any type), false for MANUAL Traverse rels (V1 fail-closed)" do
+  test "filter_relationship: true for STANDARD rels (any type), false for MANUAL Traverse rels" do
     # has_many/has_one carry manual: nil (standard). belongs_to and many_to_many have NO :manual
     # field (Map.get → nil). ALL are STANDARD → filterable via Ash's separate-read IN path (join
     # stays false). A manual Traverse rel carries manual: {mod, opts} → NOT filterable: Ash rejects
@@ -211,7 +211,7 @@ defmodule AshArcadic.DataLayer.CanTest do
     refute DL.can?(AshArcadic.Test.Basic, {:combine, :bogus})
   end
 
-  test "filter_relationship fails closed on a policy-bearing destination (Slice-5 amendment)" do
+  test "filter_relationship fails closed on a policy-bearing destination" do
     refute DL.can?(
              AshArcadic.Test.RelPost,
              {:filter_relationship, %{manual: nil, destination: AshArcadic.Test.RelAuthor}}

@@ -238,7 +238,8 @@ defmodule AshArcadic.StoredValueBackfill do
          false <- blank?(old),
          {:ok, new} <- json_value(Cast.serialize_value(typed, spec)),
          true <- old === new do
-      field = "n.#{Identifier.validate!(name)}"
+      property = resource |> Info.property_name(name) |> Identifier.validate!()
+      field = "n.#{property}"
       temporal = Cast.temporal_cypher_fn(type, constraints)
       {:ok, tenant_predicate(field, temporal), %{"tenant" => new}}
     else

@@ -250,7 +250,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
 
       # F9 — the plan-review's added check. Two mirrors claiming one source is an
       # ambiguous route; build_index/1 fails closed with the exact tuple.
-      test "fails closed on a duplicate source (F9)" do
+      test "fails closed on a duplicate source" do
         assert Resolver.build_index([DuplicateSourceDomain]) ==
                  {:error, {:duplicate_source, {"public", "orders"}}}
       end
@@ -360,7 +360,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
       # F5 tripwire — a plaintext value mapped to a `sensitive`, non-skipped target must
       # HALT value-free (never reach the write). RED against a guardless mapping: without
       # the F5 guard the plaintext flows straight into `inputs`.
-      test "HALTS value-free on a plaintext value bound for a sensitive target (F5)" do
+      test "HALTS value-free on a plaintext value bound for a sensitive target" do
         record = %{
           "id" => "p-1",
           "org_id" => "acme",
@@ -401,7 +401,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
       end
 
       # F5 fires symmetrically from the single-column entry point, not just the bulk one.
-      test "HALTS value-free on a sensitive, non-skipped target column (F5 symmetry)" do
+      test "HALTS value-free on a sensitive, non-skipped target column" do
         err =
           assert_raise Error, fn -> Resolver.writable_target(PeopleSensitiveMirror, "secret") end
 

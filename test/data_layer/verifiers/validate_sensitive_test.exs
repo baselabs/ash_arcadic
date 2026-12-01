@@ -9,7 +9,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSensitiveTest do
   # Spark emits verifier failures as diagnostics; use Spark.Test to collect them
   # from modules defined in the do-block (per the ash_age port convention).
 
-  test "R1: a sensitive attr that is not a declared attribute fails closed" do
+  test "a sensitive attr that is not a declared attribute fails closed" do
     err =
       assert_dsl_error %Spark.Error.DslError{path: [:arcade, :sensitive]} do
         defmodule Elixir.AshArcadic.Test.SensR1 do
@@ -32,7 +32,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSensitiveTest do
     assert err.message =~ "not a declared attribute"
   end
 
-  test "R2: a plaintext (String) sensitive attr, not skipped, fails closed" do
+  test "a plaintext (String) sensitive attr, not skipped, fails closed" do
     err =
       assert_dsl_error %Spark.Error.DslError{path: [:arcade, :sensitive]} do
         defmodule Elixir.AshArcadic.Test.SensR2 do
@@ -56,7 +56,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSensitiveTest do
     assert err.message =~ "binary-storage-typed or listed"
   end
 
-  test "R2: a sensitive {:array, :binary} attr is NOT binary-storage and fails closed" do
+  test "a sensitive {:array, :binary} attr is NOT binary-storage and fails closed" do
     # An array stores as a JSON array of base64 strings, not a single encrypted
     # binary, so `Cast.binary_storage?/2` reports false for `{:array, Ash.Type.Binary}`
     # (the normalized form Ash gives the attribute). Classifying it `sensitive`
@@ -85,7 +85,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSensitiveTest do
     assert err.message =~ "binary-storage-typed or listed"
   end
 
-  test "R2 passes: a :binary sensitive attr compiles clean" do
+  test "a :binary sensitive attr compiles clean" do
     refute_dsl_errors do
       defmodule Elixir.AshArcadic.Test.SensBin do
         use Ash.Resource,
@@ -106,7 +106,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSensitiveTest do
     end
   end
 
-  test "R2 passes: a SKIPPED sensitive attr compiles clean even if plaintext" do
+  test "a SKIPPED sensitive attr compiles clean even if plaintext" do
     refute_dsl_errors do
       defmodule Elixir.AshArcadic.Test.SensSkip do
         use Ash.Resource,
@@ -128,7 +128,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSensitiveTest do
     end
   end
 
-  test "R3: the multitenancy discriminator cannot be sensitive" do
+  test "the multitenancy discriminator cannot be sensitive" do
     # org_id is :string (not :binary) so R3 (not_discriminator, checked before R2 in
     # the with-chain) is the sole trigger here. Task 13 adds a multitenancy-attr
     # binary check; because org_id is :string it will stay silent on this fixture
@@ -161,7 +161,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSensitiveTest do
     assert err.message =~ "plaintext selector"
   end
 
-  describe "R4 — sensitive edge properties" do
+  describe "sensitive edge properties" do
     test "rejects a sensitive edge-property key whose same-named action arg is not binary-storage" do
       err =
         assert_dsl_error %Spark.Error.DslError{path: [:arcade, :sensitive]} do

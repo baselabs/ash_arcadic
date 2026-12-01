@@ -58,7 +58,7 @@ defmodule AshArcadic.Changes.DestroyEdgeTest do
     assert cypher =~ "MATCH (a:EAPerson)<-[r:KNOWS]-(b:EAPerson)"
   end
 
-  test ":both direction uses an undirected match (deletes EITHER orientation, spec §6.2)" do
+  test ":both direction uses an undirected match to delete either orientation" do
     {cypher, _} =
       DestroyEdge.build_destroy(
         EdgeAttrPerson,

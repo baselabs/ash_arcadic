@@ -45,7 +45,7 @@ defmodule AshArcadic.Integration.BulkUpdateQueryTest do
     assert names == ["Renamed", "Renamed"]
   end
 
-  test "empty-match bulk update is a no-op (NOT StaleRecord) — spec D2" do
+  test "bulk update succeeds when the query matches no records" do
     result =
       CrudPerson
       |> Ash.Query.filter(age == 999)

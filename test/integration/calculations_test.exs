@@ -43,14 +43,14 @@ defmodule AshArcadic.Test.CalculationsTest do
     assert row.greeting == "Hi Ada"
   end
 
-  test "TRIPWIRE: loading a calc over a SENSITIVE field fails closed value-free (never evals ciphertext)" do
+  test "loading a calc over a SENSITIVE field fails closed value-free (never evals ciphertext)" do
     assert {:error, error} = Ash.read(Ash.Query.load(P, [:secret_calc]))
     msg = Exception.message(error)
     refute msg =~ "\\xFF"
     refute msg =~ "secret_ciphertext"
   end
 
-  test "TRIPWIRE: a calc eval that RAISES is caught and redacted value-free (never escapes uncaught)" do
+  test "a calc eval that RAISES is caught and redacted value-free (never escapes uncaught)" do
     # ratio = a / b. With b == 0, Ash's Elixir eval raises ArithmeticError. Without a rescue the
     # exception propagates UNCAUGHT past the value-free QueryFailed wrapper (Rule 4). It must come
     # back as a clean, value-free {:error, %QueryFailed{}} instead.
@@ -79,7 +79,7 @@ defmodule AshArcadic.Test.CalculationsTest do
     assert Enum.map(rows, & &1.id) == ["p1", "p2"]
   end
 
-  test "TRIPWIRE: sorting by a calc over a sensitive field fails closed value-free" do
+  test "sorting by a calc over a sensitive field fails closed value-free" do
     assert {:error, %Ash.Error.Invalid{} = error} = Ash.read(Ash.Query.sort(P, secret_calc: :asc))
     # value-free: the sort-path rejection carries the structural reason only, never the ciphertext
     # value (the rejection fires at translate, which sees only the field Ref, never a row value).
@@ -88,7 +88,7 @@ defmodule AshArcadic.Test.CalculationsTest do
     refute msg =~ "\\x00"
   end
 
-  test "computed-expression sort honors Ash nil-placement qualifiers (D12)" do
+  test "computed-expression sort honors Ash nil-placement qualifiers" do
     # total = a + b; a row with b=nil computes null (no_nils Plus). totals: p1=13, p2=4, pnull=null.
     {:ok, _} = Ash.create(P, %{id: "pnull", first: "N", last: "N", a: 5, secret: <<7>>})
 
@@ -105,7 +105,7 @@ defmodule AshArcadic.Test.CalculationsTest do
     assert Enum.map(desc_last, & &1.id) == ["p1", "p2", "pnull"]
   end
 
-  test "TRIPWIRE (parity): filter-on-calc uses the SAME float semantics as the loaded value" do
+  test "filter-on-calc uses the SAME float semantics as the loaded value" do
     # ratio = a / b. p3: 7/2 = 3.5 (Ash float). If the translator emitted ArcadeDB int division
     # (7/2 → 3), filter(ratio > 3) would EXCLUDE p3 (3 > 3 false) while the loaded ratio (3.5)
     # includes it — the exact divergence toFloat() prevents. This test goes RED on int division.
@@ -128,7 +128,7 @@ defmodule AshArcadic.Test.CalculationsTest do
     assert Enum.map(rows, & &1.id) == ["p1"]
   end
 
-  test "TRIPWIRE (tenant isolation): a calc computes per-tenant and never crosses tenants" do
+  test "a calc computes per-tenant and never crosses tenants" do
     alias AshArcadic.Test.CalcTenantPerson, as: T
     {:ok, _} = Ash.create(T, %{id: "t1", org_id: "org1", a: 1, b: 1}, tenant: "org1")
     {:ok, _} = Ash.create(T, %{id: "t2", org_id: "org2", a: 5, b: 5}, tenant: "org2")

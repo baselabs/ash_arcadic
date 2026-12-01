@@ -107,11 +107,11 @@ if Code.ensure_loaded?(Replicant.Sink) do
       }
     end
 
-    describe "replay_skip?/2 — the F1 replay gate (nil applies, integer compares)" do
+    describe "replay_skip?/2 compares transaction and checkpoint LSNs" do
       # F1 TRIPWIRE (mandatory, non-vacuous): a nil (never-applied) checkpoint APPLIES, it does
       # NOT skip. Red against a guardless `lsn <= stored` — in Erlang term order a number sorts
       # before every atom, so `5 <= nil` is TRUE and the guardless gate would wrongly skip.
-      test "F1: a nil (never-applied) checkpoint APPLIES (does not skip)" do
+      test "a nil (never-applied) checkpoint APPLIES (does not skip)" do
         refute Apply.replay_skip?(nil, 5)
         refute Apply.replay_skip?(nil, 0)
       end
@@ -123,7 +123,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
       end
     end
 
-    describe "resources/1 — Ch1: the data-layer-engaging resource set" do
+    describe "resources included in the data-layer transaction" do
       test "is non-empty and includes the mirror resources + the checkpoint", %{config: config} do
         resources = Apply.resources(config)
 
@@ -143,7 +143,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
       end
     end
 
-    describe "Ch1: a non-empty resources list engages the data-layer session" do
+    describe "a non-empty resources list opens a data-layer session" do
       # Proven BY EXECUTION (not by reading): inside `Ash.transaction([resource], fn)` the
       # process marker is SET, so the first write would open one shared session (effect-once).
       # With an EMPTY list Ash returns {:ok, fun.()} WITHOUT engaging the data layer — no
@@ -233,7 +233,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
       end
     end
 
-    describe "emit_and_return/4 — :apply/:skip telemetry is emitted POST-commit (F2)" do
+    describe "emit_and_return/4 emits apply and skip events after commit" do
       # The telemetry emission moved OUT of the transaction body (`run/1`) into
       # `emit_and_return/4`, which runs on the RESULT of `Ash.transaction/2` — i.e. AFTER the
       # commit. So a commit failure (`{:error, :transaction_commit_failed}`, e.g. an MVCC
@@ -615,8 +615,8 @@ if Code.ensure_loaded?(Replicant.Sink) do
       end
     end
 
-    describe "the replay gate end-to-end (F1)" do
-      test "F1: a nil (never-applied) checkpoint APPLIES the transaction and advances the watermark" do
+    describe "the replay gate end-to-end" do
+      test "a nil (never-applied) checkpoint APPLIES the transaction and advances the watermark" do
         cfg = config("apply-f1-nil")
         assert Checkpoint.for_slot("apply-f1-nil") == nil
 

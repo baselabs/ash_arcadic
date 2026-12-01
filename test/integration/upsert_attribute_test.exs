@@ -27,7 +27,7 @@ defmodule AshArcadic.Integration.UpsertAttributeTest do
   # PK alone) and ON MATCH SET mutates/moves it. Non-vacuous: with a PK-only MERGE
   # identity, org2's upsert hijacks org1's row (name→"HACKED", org_id→"org2") and
   # org1's read returns [] instead of ["A"].
-  test "TRIPWIRE: a same-PK upsert from another tenant cannot match or mutate the victim tenant's row" do
+  test "a same-PK upsert from another tenant cannot match or mutate the victim tenant's row" do
     {:ok, _} = upsert(%{id: "x", name: "A"}, "org1")
 
     # org2 upserts the SAME primary key with different data.

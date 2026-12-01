@@ -72,7 +72,7 @@ defmodule AshArcadic.ManualRelationships.TraverseTest do
       end
     end
 
-    test "TRIPWIRE: raises value-free on a non-identifier edge_label (never echoes the value)" do
+    test "raises value-free on a non-identifier edge_label (never echoes the value)" do
       err =
         assert_raise ArgumentError, fn ->
           Traverse.validate_opts!(edge_label: :"bad-label", max_depth: 2)
@@ -101,7 +101,7 @@ defmodule AshArcadic.ManualRelationships.TraverseTest do
                {:ok, "org_id"}
     end
 
-    test "TRIPWIRE: both :attribute with DIFFERENT discriminators fails closed" do
+    test "both :attribute with DIFFERENT discriminators fails closed" do
       assert Traverse.scope_decision(:attribute, "org_id", :attribute, "team_id") ==
                {:error, :mixed_attribute}
     end
@@ -195,7 +195,7 @@ defmodule AshArcadic.ManualRelationships.TraverseTest do
       assert cypher =~ "*2..4"
     end
 
-    test "TRIPWIRE: a non-identifier edge_label raises value-free (never interpolated)" do
+    test "a non-identifier edge_label raises value-free (never interpolated)" do
       err =
         assert_raise ArgumentError, fn ->
           Traverse.build_traverse(base_spec(%{edge_label: :"e; DROP"}))
@@ -212,7 +212,7 @@ defmodule AshArcadic.ManualRelationships.TraverseTest do
       assert Traverse.resolve_dest_pk(TraverseAttrNode) == {:ok, :id}
     end
 
-    test "TRIPWIRE: composite dest PK fails closed value-free (never a MatchError, never PK values)" do
+    test "composite dest PK fails closed value-free (never a MatchError, never PK values)" do
       assert Traverse.resolve_dest_pk(UpsertComposite) == {:error, :composite_destination_pk}
     end
   end
@@ -262,7 +262,7 @@ defmodule AshArcadic.ManualRelationships.TraverseTest do
                {:error, :tenant_required}
     end
 
-    test "TRIPWIRE: resolve_tenant across DIFFERENT discriminators fails closed" do
+    test "resolve_tenant across DIFFERENT discriminators fails closed" do
       assert Traverse.resolve_tenant(TraverseAttrNode, TraverseAttrTeam, "acme") ==
                {:error, :mixed_attribute}
     end
@@ -355,7 +355,7 @@ defmodule AshArcadic.ManualRelationships.TraverseTest do
     # (its downstream) IS authorized as a node.
     defp auth_set, do: MapSet.new(["p1", "p3", "d1", "d2", "d3"])
 
-    test "TRIPWIRE: drops a dest whose ONLY path crosses a denied node — even when the dest itself is authorized" do
+    test "drops a dest whose ONLY path crosses a denied node — even when the dest itself is authorized" do
       surviving = Traverse.surviving_dests(reach_map(), auth_set())
       # d1 kept (path [p1,d1]); d2 dropped (only path crosses denied `mid`), though d2's PK is in
       # auth_set — this is per-hop (PATH) authz, which a destination-only check would miss.
@@ -423,7 +423,7 @@ defmodule AshArcadic.ManualRelationships.TraverseTest do
       assert Traverse.first_unencodable_id_field([%{"a" => "x", "b" => 42}]) == nil
     end
 
-    test "TRIPWIRE: flags a NESTED non-UTF8 binary (map PK) by FIELD name, never the value" do
+    test "flags a NESTED non-UTF8 binary (map PK) by FIELD name, never the value" do
       poison = [%{"id" => %{"k" => <<0xFF, 0x00, 0x42>>}}]
       assert Traverse.first_unencodable_id_field(poison) == "id"
     end
@@ -443,7 +443,7 @@ defmodule AshArcadic.ManualRelationships.TraverseTest do
       defstruct [:id]
     end
 
-    test "TRIPWIRE: row_count (pre-dedup fan-out) diverges from destination_count (post-regroup)" do
+    test "row_count (pre-dedup fan-out) diverges from destination_count (post-regroup)" do
       d1 = %SMDst{id: "d1"}
       d2 = %SMDst{id: "d2"}
       d3 = %SMDst{id: "d3"}
@@ -475,7 +475,7 @@ defmodule AshArcadic.ManualRelationships.TraverseTest do
     end
   end
 
-  describe "validate_opts!/1 — per-source limit opts (Slice-3 P2)" do
+  describe "validate_opts!/1 — per-source limit opts" do
     defp base_opts, do: [edge_label: :KNOWS, max_depth: 3]
 
     test "defaults: per_source_limit nil, per_source_offset 0" do
@@ -527,7 +527,7 @@ defmodule AshArcadic.ManualRelationships.TraverseTest do
       assert out[%{id: "s1"}] == [%{id: "b"}]
     end
 
-    test "nil limit + 0 offset = no slice (Slice-2 behavior preserved)" do
+    test "nil limit + 0 offset = no slice" do
       surviving = %{%{id: "s1"} => MapSet.new(["a", "b", "c"])}
       records = [%{id: "a"}, %{id: "b"}, %{id: "c"}]
       out = Traverse.regroup(surviving, records, :id, :many, nil, 0)

@@ -43,7 +43,7 @@ defmodule AshArcadic.DataLayer.WriteResolutionTest do
     end
   end
 
-  test "resource_to_query ignores the static `database` DSL for :context (spec §6) — no pre-seed defeats the read backstop" do
+  test "a context query leaves the database unset until it resolves the tenant" do
     query = DL.resource_to_query(ContextWithDatabaseRes, nil)
     # `database` must NOT leak into the query for :context — otherwise read_conn
     # sees a nonblank database and reads it even when set_tenant never fired.

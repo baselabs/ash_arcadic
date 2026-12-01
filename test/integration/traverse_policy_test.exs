@@ -48,8 +48,7 @@ defmodule AshArcadic.Integration.TraversePolicyTest do
     )
   end
 
-  test "TRIPWIRE (Challenge-1): a row-policy-denied destination is DROPPED even on the PK-only load",
-       %{admin: admin} do
+  test "a primary-key-only traversal load excludes denied destinations", %{admin: admin} do
     p1 = create_attr("p1", "org1", "P1", true)
     create_attr("ok", "org1", "OK", true)
     create_attr("secret", "org1", "SECRET", false)
@@ -71,8 +70,7 @@ defmodule AshArcadic.Integration.TraversePolicyTest do
     assert unauth.descendants |> Enum.map(& &1.name) |> Enum.sort() == ["OK", "SECRET"]
   end
 
-  test "PER-HOP: a destination reachable only through a row-policy-denied INTERMEDIATE is dropped; an authorized multi-hop path survives",
-       %{admin: admin} do
+  test "traversal returns destinations reached by an authorized path", %{admin: admin} do
     # p1 -> mid(DENIED) -> leaf(visible)   : leaf reachable ONLY via denied mid
     # p1 -> ok(visible) -> deep(visible)    : deep reachable via a fully-authorized path
     p1 = create_attr("p1", "org1", "P1", true)
@@ -106,7 +104,7 @@ defmodule AshArcadic.Integration.TraversePolicyTest do
            ]
   end
 
-  test "PER-HOP under a configured read_action: an intermediate denied by the stricter action drops the downstream dest",
+  test "a relationship read action can deny traversal through an intermediate",
        %{admin: admin} do
     # descendants_strict reads via :strict (requires visible AND strict_ok). `mid` passes the
     # PRIMARY :read (visible) but FAILS :strict (strict_ok:false). Read A must authorize
@@ -173,8 +171,7 @@ defmodule AshArcadic.Integration.TraversePolicyTest do
     refute "HIDE" in names
   end
 
-  test "a caller filter on the loaded relationship is honored (Option-B delegates filter to the read)",
-       %{admin: admin} do
+  test "a caller filter on the loaded relationship is honored", %{admin: admin} do
     p1 = create_attr("p1", "org1", "P1", true)
     create_attr("keep", "org1", "KEEP", true)
     create_attr("hide", "org1", "HIDE", true)
@@ -191,8 +188,7 @@ defmodule AshArcadic.Integration.TraversePolicyTest do
     refute "HIDE" in names
   end
 
-  test ":context matrix — the two-phase read is policy-correct under physical DB isolation too",
-       %{admin: admin} do
+  test "traversal enforces row policies in a tenant database", %{admin: admin} do
     t = "ptorg_" <> Base.encode16(:crypto.strong_rand_bytes(3), case: :lower)
     db = Multitenancy.database_name(TraversePolicyContextNode, t)
     Arcadic.Server.create_database!(admin, db)

@@ -94,7 +94,7 @@ defmodule AshArcadic.Preparations.VectorSearchTest do
       assert query.vector_search == vs
     end
 
-    test "a non-vector read leaves vector_search nil (no regression)" do
+    test "a non-vector read leaves vector_search nil" do
       assert {:ok, query} =
                AshArcadic.DataLayer.set_context(Doc, %AshArcadic.Query{}, %{
                  private: %{tenant: "t1"}

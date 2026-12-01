@@ -61,7 +61,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
     # a replicant resource IS rejected at compile — while attributing it to ValidateSensitive
     # rather than a (deliberately absent) duplicate replicant verifier. It is GREEN from the
     # start (ValidateSensitive already fires), not a non-vacuity check for a new clause.
-    test "a plaintext sensitive column on a replicant resource is rejected at compile (via ValidateSensitive R2)" do
+    test "a plaintext sensitive column on a replicant resource is rejected at compile" do
       err =
         assert_dsl_error %Spark.Error.DslError{path: [:arcade, :sensitive]} do
           defmodule Elixir.AshArcadic.Test.ReplicantPlaintextSensitive do

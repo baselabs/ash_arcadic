@@ -13,7 +13,7 @@ defmodule AshArcadic.Integration.AtomicCreateUpsertTest do
     :ok
   end
 
-  test "atomic_set on create is applied (create_atomics folded into create/2 — V8)" do
+  test "atomic_set on create is applied" do
     rec =
       AtomicCounter |> Ash.Changeset.for_create(:create_with_bump, %{id: "c1"}) |> Ash.create!()
 
@@ -21,7 +21,7 @@ defmodule AshArcadic.Integration.AtomicCreateUpsertTest do
     assert Ash.get!(AtomicCounter, "c1").count == 101
   end
 
-  test "atomic change on upsert ON MATCH is applied (atomics folded into upsert/3 — V8)" do
+  test "atomic change on upsert ON MATCH is applied" do
     AtomicCounter |> Ash.Changeset.for_create(:create, %{id: "u1", count: 10}) |> Ash.create!()
 
     # :upsert_bump carries upsert? true (PK identity) + atomic_update(:count, expr(count + 5)).
@@ -32,7 +32,7 @@ defmodule AshArcadic.Integration.AtomicCreateUpsertTest do
     assert Ash.get!(AtomicCounter, "u1").count == 15
   end
 
-  test "atomic_set on bulk create is applied (create_atomics folded into run_bulk_create — V8)" do
+  test "atomic_set on bulk create is applied" do
     # bulk_create routes to run_bulk_create; advertising {:atomic, :create} makes Ash push
     # create_atomics to it too. Both rows share :create_with_bump's create_atomics (Ash groups by
     # them). If run_bulk_create dropped the fold, count would be nil (never set) — this asserts it.
@@ -47,7 +47,7 @@ defmodule AshArcadic.Integration.AtomicCreateUpsertTest do
     assert Ash.get!(AtomicCounter, "bc2").count == 101
   end
 
-  test "atomic_set on upsert-INSERT is applied ON CREATE (create_atomics folded into upsert/3 — V8)" do
+  test "atomic_set on upsert-INSERT is applied ON CREATE" do
     # No pre-existing row → the MERGE takes the ON CREATE branch. atomic_set populates
     # create_atomics (create phase), which must fold into ON CREATE SET (not ON MATCH). If dropped,
     # count is nil (never computed on insert).

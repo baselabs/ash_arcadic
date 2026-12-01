@@ -75,15 +75,19 @@ defmodule AshArcadic.Integration.AttributeSourceTest do
     source = Ash.update!(source, %{title: "New"}, tenant: tenant)
     assert source.title == "New"
 
-    source =
-      Ash.update!(source, %{destination_id: "b"}, action: :link, tenant: tenant)
+    source = Ash.update!(source, %{destination_id: "b"}, action: :link, tenant: tenant)
 
-    assert %{linked: [%{id: "b", title: "Beta"}]} =
-             Ash.load!(source, :linked, tenant: tenant)
+    assert %{linked: [%{id: "b", title: "Beta"}]} = Ash.load!(source, :linked, tenant: tenant)
 
     assert :ok = Ash.destroy(source, tenant: tenant)
 
-    assert [] =
-             Document |> Ash.Query.filter(title == "New") |> Ash.read!(tenant: tenant)
+    assert [] = Document |> Ash.Query.filter(title == "New") |> Ash.read!(tenant: tenant)
+
+    assert {:ok, %{scanned: 1, records: 0, properties: 0}} =
+             AshArcadic.StoredValueBackfill.run(Document, [:title],
+               tenant: tenant,
+               dry_run?: true,
+               source: fn _rid, :title -> {:ok, "Beta", "Beta"} end
+             )
   end
 end

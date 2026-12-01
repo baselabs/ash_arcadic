@@ -83,7 +83,7 @@ defmodule AshArcadic.Query.FilterTest do
              t(Ash.Query.filter(AshArcadic.Test.Basic, not (name == "Ann")))
   end
 
-  test "TRIPWIRE: a range op on a :decimal attr fails LOUD as UnsupportedFilter (D27)" do
+  test "a range op on a :decimal attr fails LOUD as UnsupportedFilter" do
     assert {:error,
             %UnsupportedFilter{operator: Ash.Query.Operator.GreaterThan, field: :amount} = err} =
              t(Ash.Query.filter(AshArcadic.Test.Basic, amount > ^Decimal.new("1.00")))
@@ -91,7 +91,7 @@ defmodule AshArcadic.Query.FilterTest do
     refute Exception.message(err) =~ "1.00"
   end
 
-  test "TRIPWIRE: a range op on a :binary attr fails LOUD as UnsupportedFilter" do
+  test "a range op on a :binary attr fails LOUD as UnsupportedFilter" do
     assert {:error, %UnsupportedFilter{field: :secret}} =
              t(Ash.Query.filter(AshArcadic.Test.Basic, secret > ^<<1, 2, 3>>))
   end
@@ -104,7 +104,7 @@ defmodule AshArcadic.Query.FilterTest do
   # Finding A: an aggregate/calculation Ref in a filter is a COMPUTED value, not a stored ArcadeDB
   # property. Emitting `n.post_count > $p` silently matches NOTHING (a wrong result). The translator
   # must reject it structurally with a value-free %UnsupportedFilter{} naming operator + aggregate.
-  test "TRIPWIRE (Finding A): a comparison on an aggregate Ref fails LOUD as UnsupportedFilter" do
+  test "a comparison on an aggregate Ref fails LOUD as UnsupportedFilter" do
     q = AshArcadic.Test.RelAuthor |> Ash.Query.filter(post_count > 1)
 
     # PROVE the discriminator is really an aggregate struct (not a stored attribute) — else the
@@ -122,7 +122,7 @@ defmodule AshArcadic.Query.FilterTest do
     refute Exception.message(err) =~ "1"
   end
 
-  describe "filterable-field guard (Slice-6)" do
+  describe "filterable-field guard" do
     test "a value comparison on a SENSITIVE field fails closed value-free (per operator)" do
       # :secret is sensitive (encrypted binary) — plaintext comparison is meaningless.
       assert {:error, %UnsupportedFilter{operator: Ash.Query.Operator.Eq, field: :secret}} =
@@ -222,7 +222,7 @@ defmodule AshArcadic.Query.FilterTest do
     end
   end
 
-  describe "Slice-7: filter on expression calcs + raw compound filter-expansion" do
+  describe "filters on expression calculations and expanded expressions" do
     defp cq, do: %Query{resource: AshArcadic.Test.CalcPerson, params: %{}}
     defp hydrated(%Ash.Query{filter: filter}), do: filter
 
@@ -273,13 +273,13 @@ defmodule AshArcadic.Query.FilterTest do
       assert out.params == %{"param1" => " ", "param2" => "Ada Lovelace"}
     end
 
-    test "TRIPWIRE: filter on a calc over a sensitive field fails closed value-free" do
+    test "filter on a calc over a sensitive field fails closed value-free" do
       filter = hydrated(Ash.Query.filter(AshArcadic.Test.CalcPerson, secret_calc == "x"))
 
       assert {:error, %UnsupportedFilter{}} = Filter.translate(filter, cq())
     end
 
-    test "TRIPWIRE: filter on a MODULE (non-expression) calc fails closed value-free" do
+    test "filter on a MODULE (non-expression) calc fails closed value-free" do
       # greeting is a module calc ({CalcGreeting, []}) — not Cypher-expressible. Must reject, never
       # emit n.greeting (a non-existent property → silent {:ok, []} wrong result — Finding A).
       filter = hydrated(Ash.Query.filter(AshArcadic.Test.CalcPerson, greeting == "Hi Ada"))

@@ -44,7 +44,7 @@ defmodule AshArcadic.Test.CalcRelAuthzTest do
     :ok
   end
 
-  test "TRIPWIRE: a relationship-path calc on the LOAD path fails closed (no authz-bypass leak)" do
+  test "a relationship-path calc on the LOAD path fails closed (no authz-bypass leak)" do
     # Sanity: the non-admin genuinely cannot read the unlisted author directly.
     {:ok, authors} = Ash.read(RelAuthor, actor: @nonadmin, tenant: "o1")
     refute Enum.any?(authors, &(&1.id == "hiddenA"))

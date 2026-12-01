@@ -147,7 +147,7 @@ defmodule AshArcadic.Integration.CombinationsTest do
     assert ids(records) == ["a", "c"]
   end
 
-  test "a correlated (parent()) combination branch fails closed value-free (spec §5 non-goal)" do
+  test "a correlated (parent()) combination branch fails closed value-free" do
     q =
       AttributeDoc
       |> Ash.Query.combination_of([
@@ -163,7 +163,7 @@ defmodule AshArcadic.Integration.CombinationsTest do
     assert msg =~ "Unsupported filter operator" and msg =~ "Parent"
   end
 
-  test "read-span telemetry carries the combination tags for both strategies (spec §9/§11)" do
+  test "read-span telemetry carries the combination tags for both strategies" do
     seed_attr("org1", [{"a", "eng", 10}, {"b", "ops", 20}])
 
     parent = self()

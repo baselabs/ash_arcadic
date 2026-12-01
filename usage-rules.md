@@ -71,7 +71,7 @@ _An Ash DataLayer for ArcadeDB (native OpenCypher over HTTP)._
 - **`MERGE` is used** for idempotent upsert (ArcadeDB-verified) — unlike the
   `ash_age` sibling. Do not import AGE's "never MERGE" rule.
 
-## Timeouts (R10)
+## Timeouts
 
 Every wire call carries an HTTP receive timeout (max wait **per received
 chunk**), resolved most-specific-wins:
@@ -438,7 +438,7 @@ dep, and the three modules that hard-reference `%Replicant.*{}` structs / `Repli
   carries `vector_search?` and `vector_kind` without search values. A malformed stash (crafted via
   `set_context`) fails closed.
 
-## Keyset pagination, `:async_engine` & read-path redaction (Slice 11)
+## Keyset pagination, `:async_engine` & read-path redaction
 
 - **Keyset pagination + `Ash.stream!`.** `can?(:keyset)` is advertised, so `Ash.read(query, page:
   [after: cursor, limit: n])` / `page: [before: cursor, …]` and `Ash.stream!` use efficient cursor
@@ -492,7 +492,7 @@ dep, and the three modules that hard-reference `%Replicant.*{}` structs / `Repli
   CLASS, never the bytes — at every read wire site (flat, aggregate/count, combination, traversal,
   vector-candidate). Encode such values app-side (e.g. `Base.encode64`) or use a `:binary` attribute.
 
-## Query-scoped bulk writes + atomics (Slice 9, Plan 1)
+## Query-scoped bulk writes + atomics
 
 - **Query-scoped bulk update/destroy push down to ONE statement.** `Ash.bulk_update`/`Ash.bulk_destroy`
   over a query (`strategy: :atomic`) compile to a single parameterized Cypher `MATCH (n:Label) WHERE …
@@ -530,8 +530,8 @@ dep, and the three modules that hard-reference `%Replicant.*{}` structs / `Repli
   cross-tenant attacker cannot bulk-update/destroy another tenant's rows (mutation-proven).
 - **Every value is a bound `$param`; errors are value-free.** Write-path params (static changes AND atomic
   RHS literals) are JSON-encode-gated before the wire — a poisoned value fails closed value-free, never a
-  byte-leaking crash. (Read-path filter params are a separate, pre-existing gap — tracked outside this slice.)
-- **Heterogeneous per-record bulk update (`update_many`, Slice 9 Plan 2).** `Ash.update_many/4` (a list of
+  byte-leaking crash.
+- **Heterogeneous per-record bulk update (`update_many`).** `Ash.update_many/4` (a list of
   `{record, input}` tuples with `strategy: :atomic`) pushes a heterogeneous bulk update — each record its
   own changes — into ONE `UNWIND $rows AS r MATCH (n:Label {pk: r.pk}) [WHERE …] SET n += r.set[, <shared
   atomics>]` statement keyed by primary key. A record absent from the graph is simply absent from the
@@ -539,7 +539,7 @@ dep, and the three modules that hard-reference `%Replicant.*{}` structs / `Repli
   tenant database and fails closed on a blank tenant; `:attribute` injects the discriminator predicate. The
   group's shared `changeset.filter` (optimistic lock / atomic validation / policy) is AND-composed onto the
   WHERE, fail-closed on an untranslatable filter — symmetric with single-row `update`/`destroy`.
-- **Multi-row bulk upsert (Slice 9 Plan 2).** A bulk `upsert? true` action (`upsert_fields` required by
+- **Multi-row bulk upsert.** A bulk `upsert? true` action (`upsert_fields` required by
   Ash) compiles to ONE `UNWIND $rows AS r MERGE (n:Label {<identity>: r.<identity>, …}) ON CREATE SET
   n += r.all[, <create atomics>] ON MATCH SET n += r.set[, <match atomics>]` statement — existing rows
   update, new rows create, idempotent, no duplicates. For an **`:attribute`** resource the tenant
@@ -567,9 +567,10 @@ dep, and the three modules that hard-reference `%Replicant.*{}` structs / `Repli
 
 Graph rows, mutation results, traversal IDs, and stored-field aggregate results load through
 the declared type's `Ash.Type.cast_stored/3` callback. Calculations evaluate over the loaded
-records. A rejected stored value raises a value-free `AshArcadic.Errors.QueryFailed`.
+records. An action returns a value-free `AshArcadic.Errors.BackendFailed` if a stored value
+cannot be loaded.
 
-## Query & filter push-down (Plan 2)
+## Query & filter push-down
 
 - **Supported filter operators:** `==` / `!=` / `>` / `<` / `>=` / `<=` / `in` /
   `is_nil`, boolean `and`/`or`/`not`, and the string-match functions `contains`,
@@ -615,7 +616,7 @@ records. A rejected stored value raises a value-free `AshArcadic.Errors.QueryFai
   contains(rel.field, "x"))` raises a `KeyError` inside Ash-core `scope_refs` (Ash 3.29.3),
   before AshArcadic sees it; use a flat filter or load-then-filter pending the upstream fix.
 
-## Distinct (Slice 8, Plan 1)
+## Distinct
 
 - **`distinct`/`distinct_sort` push down to native Cypher.** `Ash.Query.distinct(res, [:field, ...])`
   compiles to a DISTINCT-ON-subset render (`WITH n.<f> AS __d0, ..., collect(n)[0] AS n RETURN n`) —
@@ -648,7 +649,7 @@ records. A rejected stored value raises a value-free `AshArcadic.Errors.QueryFai
   ≠ value order, so the "first" row after ordering would be the wrong representative) — the same
   `can?({:sort, storage})` decision the record sort path already makes.
 
-## Combinations (Slice 8, Plan 2)
+## Combinations
 
 - **`Ash.Query.combination_of(res, [Combination.base(...), Combination.union(...), ...])` is
   first-class.** All five types are advertised: `:base` (the required first branch),
@@ -703,7 +704,7 @@ records. A rejected stored value raises a value-free `AshArcadic.Errors.QueryFai
   the **un-combined base** result. This is not fixable in the data layer (the combination never
   arrives). To aggregate a combination, **read it and fold app-side.**
 
-## Calculations (Slice 7)
+## Calculations
 
 - **Expression calculations are first-class — load, filter-on, and sort-on.** A
   `calculate :full_name, :string, expr(first <> " " <> last)` loads, `filter(res,
@@ -756,7 +757,7 @@ records. A rejected stored value raises a value-free `AshArcadic.Errors.QueryFai
   rescued), while the pushed filter yields ArcadeDB `Infinity` (row included). For guaranteed
   parity on these edges, compute via a module calculation.
 
-## Aggregates (Slice 3, Plan 1)
+## Aggregates
 
 - **Supported kinds:** `Ash.count / sum / avg / min / max / first / list / exists?` and
   `Ash.aggregate` (including `uniq?`), plus offset-pagination `count: true`. Each aggregate
@@ -782,10 +783,10 @@ records. A rejected stored value raises a value-free `AshArcadic.Errors.QueryFai
   **Custom** aggregate kinds are unsupported. `include_nil?: true` on `list` / `first` is
   **unsupported on this flat path** (ArcadeDB `collect` drops nulls) — it fails closed value-free
   (the **traversal** aggregate path below *does* honor it). **Relationship aggregates over a manual
-  `Traverse` relationship ARE supported** as of Slice 4 — see *Traversal aggregates* below; but a
+  `Traverse` relationship are supported**. See *Traversal aggregates* below. A
   **standalone** `Ash.aggregate` over a relationship path is rejected value-free (load it inline).
 
-## Traversal aggregates (Slice 4)
+## Traversal aggregates
 
 - **Declare** an aggregate over a manual `Traverse` relationship in an `aggregates do … end`
   block — e.g. `aggregates do count :descendant_count, :descendants end` — for any kind
@@ -808,7 +809,7 @@ records. A rejected stored value raises a value-free `AshArcadic.Errors.QueryFai
 - **Not supported:** multi-segment relationship paths fail closed value-free (compose two authorized
   reads instead).
 
-## Standard (attribute-FK) relationships (Slice 5)
+## Standard (attribute-FK) relationships
 
 - **A standard relationship is a property FK, not a graph edge.** `belongs_to` / `has_many` /
   `has_one` / `many_to_many` store the FK as a vertex property; Ash's core batched-`IN` loader
@@ -852,7 +853,7 @@ records. A rejected stored value raises a value-free `AshArcadic.Errors.QueryFai
   full-label scan. For large destination sets, add an index on the FK property in your host-app
   `arcadic` migration (as you would the primary key).
 
-## Multitenancy (Plan 2)
+## Multitenancy
 
 - **`:context` = database-per-tenant** (strongest isolation): `set_tenant/3`
   re-targets a physically distinct ArcadeDB database. A nil/blank tenant fails
@@ -882,7 +883,7 @@ records. A rejected stored value raises a value-free `AshArcadic.Errors.QueryFai
   `:attribute` discriminator rides the MERGE identity (same-PK cross-tenant upsert
   creates its own row, never hijacks); atomic changes fold on both branches.
 
-## Transactions (Plan 3)
+## Transactions
 
 Implement `c:AshArcadic.Client.conn/1` for residency routing. The callback receives
 `%{tenant: tenant, context: context}` with the normalized Ash tenant. The routing context
@@ -921,7 +922,7 @@ statement requires a common tenant and connection route.
   index on the primary key** in your host-app `arcadic` migration — that removes the
   residual entirely rather than relying on the transaction to clean it up.
 
-## Traversal (Plan 4; upgraded in Slice 2, Plan 2 — spec §7)
+## Traversal
 
 - **Bounded graph reach as a manual relationship.** Declare a `has_many` whose
   `manual` is `AshArcadic.ManualRelationships.Traverse` to traverse edges:
@@ -939,7 +940,7 @@ statement requires a common tenant and connection route.
   primary key** (composite → fail-closed value-free). Loading the relationship returns
   the reachable **and authorized** destination records, deduped per source,
   cardinality-aware.
-- **Edge writes landed in Slice 2** (see "Edge writes" below). Traversal also reads
+- **Edge writes** are described below. Traversal also reads
   edges written out-of-band (host-app ingestion / raw `arcadic` Cypher).
 - **Traversal is fail-closed multitenant.** A blank tenant runs no query. `:context`
   traversal is physically scoped to the tenant's database (no cross-tenant reach).
@@ -957,7 +958,7 @@ statement requires a common tenant and connection route.
   written out-of-band and rely on node-structure scoping only. `:context` traversal
   needs no edge scoping (physical DB isolation).
 - **Traversal delegates filter / sort / row-policy / field-policy to standard authorized
-  reads (Option B, spec §7.2 — resolves the Plan-4 CV1 carry).** The traversal is a
+  reads.** The traversal is a
   three-step primitive: (1) a tenant-scoped reachability query returns each source's
   reachable paths as **node-PK lists** (scoping the whole path — nodes + edges); (2) two
   authorized `Ash.read`s — **Read A** authorizes every path node by **row policy**, then
@@ -977,10 +978,9 @@ statement requires a common tenant and connection route.
   destination **filter** (Read B) selects/shapes which destinations to return — it does **not**
   block traversal *through* a filtered-out but authorized intermediate. This covers
   **self-referential** traversal (the shipped norm). A path through an intermediate of a
-  **different resource** carrying a **different** policy is a Slice-3 concern and **fails
-  closed** here (such a destination is dropped). Field-policy redaction still applies to the
-  returned destinations.
-- **Per-source limits are STATIC manual opts (Slice 3, Plan 2).** `per_source_limit`
+  **different resource** carrying a **different** policy fails closed.
+  Field-policy redaction still applies to the returned destinations.
+- **Per-source limits are static manual options.** `per_source_limit`
   (a positive integer, default `nil` = unbounded) and `per_source_offset` (a non-negative
   integer, default `0`) on the manual `Traverse` opts cap each source's reachable destinations
   at a per-source top-N, sliced `offset..+limit` **by the relationship's own `sort`**. The slice
@@ -992,8 +992,9 @@ statement requires a common tenant and connection route.
   rejects *dynamic* limit/offset on manual relationships (above); declare them on the resource's
   manual opts, e.g. `manual {AshArcadic.ManualRelationships.Traverse, edge_label: :KNOWS,
   max_depth: 3, per_source_limit: 10}` with the relationship's `sort` setting the ranking.
+  Traversal options are validated when the relationship is declared.
 
-## Edge writes (Slice 2, Plan 1)
+## Edge writes
 
 Declare `identity [:edge_key]` inside an edge to match on a property key alongside
 the endpoints and label. Compound keys use multiple declared properties. Keyed
@@ -1067,7 +1068,7 @@ across the affected pages can observe a mixed state during publication.
   edge. A same-PK destination in another tenant is **not** bound — a
   cross-tenant edge write 0-rows (`InvalidRelationship`); a cross-tenant edge delete
   0-rows (`StaleRecord`). Deleting an absent edge also fails closed as `StaleRecord`.
-- **Sensitive edge properties (R4).** An `edge` `properties` key naming a `sensitive`
+- **Sensitive edge properties.** An `edge` `properties` key naming a `sensitive`
   attribute requires every same-named action argument to be **binary-storage-typed**
   (`:binary`), else the classified datum would reach edges as plaintext. Enforced at
   compile time (`ValidateSensitive` R4) and at runtime (`CreateEdge` fails closed,

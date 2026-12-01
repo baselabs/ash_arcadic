@@ -72,7 +72,7 @@ defmodule AshArcadic.Integration.AggregateTest do
       refute {:ok, 1059} == Ash.sum(AttributeDoc, :amount, tenant: "org1", authorize?: false)
     end
 
-    test "empty tenant → count 0, sum nil (Ash default, not ArcadeDB 0 — probe G7)" do
+    test "an empty tenant has count zero and sum nil" do
       assert {:ok, 0} == Ash.count(AttributeDoc, tenant: "org_empty", authorize?: false)
       assert {:ok, nil} == Ash.sum(AttributeDoc, :amount, tenant: "org_empty", authorize?: false)
     end
@@ -115,7 +115,7 @@ defmodule AshArcadic.Integration.AggregateTest do
     end
   end
 
-  describe "fail-closed tenancy (C12)" do
+  describe "fail-closed tenancy" do
     test ":context aggregate with a BLANK tenant errors (never the base DB)" do
       # Ash core short-circuits a blank :context tenant with Ash.Error.Invalid.TenantRequired
       # BEFORE the data layer's aggregate path runs — fail-closed at the Ash layer (the base

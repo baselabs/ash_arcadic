@@ -37,8 +37,7 @@ defmodule AshArcadic.Integration.TraverseEdgeScopeTest do
   # (scope only the final edge into `b`) would WRONGLY INCLUDE it (the final edge mid->leaf is
   # org1). This is the edge analog of the node intermediate-hop memory — it is what lets the
   # edge-scope gate go red for a too-weak predicate.
-  test "TRIPWIRE: default-on relationships(p) excludes an in-tenant leaf reachable only through a cross-tenant INTERMEDIATE edge",
-       %{admin: admin} do
+  test "default edge scoping excludes paths with a cross-tenant edge", %{admin: admin} do
     create_attr("p1", "org1", "P1")
     create_attr("mid", "org1", "MID")
     create_attr("leaf", "org1", "LEAF")

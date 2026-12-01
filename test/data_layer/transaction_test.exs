@@ -83,7 +83,7 @@ defmodule AshArcadic.TransactionTest do
     # TRIPWIRE: a write resolving a DIFFERENT database than the open session must FAIL
     # CLOSED — an ArcadeDB session is single-database. Non-vacuous: without the guard the
     # second write would run on a fresh non-session conn (split-brain, non-atomic).
-    test "TRIPWIRE: marker + write on a DIFFERENT database fails closed", %{base: base} do
+    test "marker + write on a DIFFERENT database fails closed", %{base: base} do
       AshArcadic.Transaction.begin_marker()
       {:ok, _session} = AshArcadic.Transaction.resolve_conn(base.("t_a"), :write)
 
@@ -185,7 +185,7 @@ defmodule AshArcadic.TransactionTest do
     # write for tenant "other" (a DIFFERENT database) must fail closed value-free — never
     # a silent unscoped write on a fresh conn. Non-vacuous: without the guard, write_conn
     # returns {:ok, base_conn_for_other} and the write escapes the session.
-    test "TRIPWIRE: a cross-database write inside a transaction fails closed" do
+    test "a cross-database write inside a transaction fails closed" do
       AshArcadic.Transaction.begin_marker()
       # Stash a session opened on tenant "acme"'s database (t_acme).
       AshArcadic.Transaction.put_session(%Arcadic.Conn{

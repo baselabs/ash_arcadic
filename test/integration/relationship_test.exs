@@ -312,7 +312,7 @@ defmodule AshArcadic.Integration.RelationshipTest do
   # === exists(rel, …) needs NO {:exists} capability flip (V3): the author whose posts include a
   # matching title is returned; a non-matching predicate returns none. ===
 
-  test "exists(posts, title == X) filters the source with no capability flip (V3)", %{} do
+  test "exists(posts, title == X) filters the source with no capability flip", %{} do
     author("a1", "org1", "Ann")
     author("a2", "org1", "Bob")
     post("p1", "org1", "Alpha", "a1")

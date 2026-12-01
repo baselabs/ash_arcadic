@@ -106,7 +106,7 @@ defmodule AshArcadic.Integration.VectorSearchSparseHybridTest do
     assert orgs(rows) == ["b"]
   end
 
-  test "crowding: the global dense+full-text hybrid mixes tenants (FT-arm non-vacuity, N2)" do
+  test "crowding: the global dense+full-text hybrid mixes tenants" do
     {:ok, rows} =
       search(:global_hybrid_fulltext_search, %{query_vector: @qv, text_query: "graph", k: 5}, [])
 
@@ -181,7 +181,7 @@ defmodule AshArcadic.Integration.VectorSearchSparseHybridTest do
 
   # === Hybrid ===
 
-  test "T-hybrid-scoped: an :attribute dense+sparse hybrid returns ONLY the tenant's rows" do
+  test "dense and sparse fusion returns only the tenant's rows" do
     {:ok, rows} =
       search(
         :hybrid_search,
@@ -195,7 +195,7 @@ defmodule AshArcadic.Integration.VectorSearchSparseHybridTest do
     assert Enum.all?(rows, &is_number(&1.__metadata__[:vector_score])), "hybrid ranks by score"
   end
 
-  test "T-hybrid-fulltext-scoped: the FULL-TEXT arm is scoped by the candidate set (P5 lock)" do
+  test "the full-text arm uses the tenant-scoped candidate set" do
     {:ok, rows} =
       search(:hybrid_fulltext_search, %{query_vector: @qv, text_query: "graph", k: 5},
         tenant: "a"
@@ -208,7 +208,7 @@ defmodule AshArcadic.Integration.VectorSearchSparseHybridTest do
     refute Enum.any?(rows, &(&1.org == "b"))
   end
 
-  test "T-hybrid-fulltext-bypass: the FT arm is scoped by self-injection alone (the leak class)" do
+  test "the full-text arm adds tenant scope when the action bypasses it" do
     # :bypass ⇒ Ash adds NO tenant predicate; only ash_arcadic's self-injecting candidate-set scopes
     # the full-text arm. RED-capable: disabling self-injection leaks the attacker "b" rows through
     # the `@rid IN [...]`-interpolated FT arm.
