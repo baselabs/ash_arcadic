@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cannot reuse each other's index.
 - **Breaking:** Use Ash attribute sources as physical ArcadeDB property names. Migrate renamed
   properties and indexes before upgrading.
+- Use the changeset timeout for query-scoped updates and deletes.
 - Adopt Ash's `mix check` tooling and REUSE licensing.
 
 ## [2.1.0] - 2026-11-29

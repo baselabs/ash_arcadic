@@ -73,7 +73,8 @@ chunk**), resolved most-specific-wins:
 
 1. Ash-resolved per call: a **read action's `timeout`** option (action DSL, or
    `context data_layer: %{timeout: …}`) and, on writes, `changeset.timeout`
-   (call-site `timeout:` / `Ash.Changeset.timeout/2`). `Ash.Query.timeout/2`
+   (call-site `timeout:` / `Ash.Changeset.timeout/2`), including query-scoped bulk
+   update and destroy. `Ash.Query.timeout/2`
    and call-site read `timeout:` opts are accepted (`:timeout` capability,
    ash_postgres's posture) but are whole-action wall clocks (Ash's task
    wrapper, outside transactions only) — they do not reach individual wire

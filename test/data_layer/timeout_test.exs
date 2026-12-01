@@ -252,6 +252,18 @@ defmodule AshArcadic.DataLayer.TimeoutTest do
                AshArcadic.DataLayer.write_conn(ResDoc, changeset)
     end
 
+    test "a query write applies the changeset timeout instead of the read timeout" do
+      resource = ResDoc
+      query = %AshArcadic.Query{resource: resource, timeout: 5_000}
+
+      for {timeout, expected} <- [{9_000, 9_000}, {:infinity, :infinity}, {nil, 7_000}] do
+        changeset = %Ash.Changeset{resource: resource, timeout: timeout}
+
+        assert {:ok, %Arcadic.Conn{timeout: ^expected, request_timeout: ^expected}} =
+                 AshArcadic.DataLayer.query_write_conn(query, resource, changeset)
+      end
+    end
+
     test "an explicit changeset :infinity means no receive bound for that call" do
       changeset = Ash.Changeset.for_create(ResDoc, :create, %{"name" => "x"}, timeout: :infinity)
 
