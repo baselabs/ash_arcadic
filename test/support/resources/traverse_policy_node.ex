@@ -92,12 +92,15 @@ defmodule AshArcadic.Test.TraversePolicyNode do
   actions do
     default_accept [:id, :org_id, :name, :visible, :strict_ok]
     defaults [:read, :create, :update, :destroy]
+
     read :strict do
       argument :include_strict, :boolean, allow_nil?: false
+      argument :check_visibility, :boolean, public?: false, allow_nil?: false, default: true
 
       prepare fn query, context ->
         if context.actor && context.tenant && not is_nil(context.authorize?) &&
-             Ash.Query.get_argument(query, :include_strict) do
+             Ash.Query.get_argument(query, :include_strict) &&
+             Ash.Query.get_argument(query, :check_visibility) do
           query
         else
           Ash.Query.filter(query, false)

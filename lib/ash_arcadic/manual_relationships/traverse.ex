@@ -482,6 +482,15 @@ defmodule AshArcadic.ManualRelationships.Traverse do
   # filtered-out but authorized intermediate is still traversable). A node absent from the result
   # → denied (fail-closed). Same :attribute tenant filter / :context tenant DB as any read.
   defp authorize_nodes(context, dest, dest_pk, node_union) do
+    action = context.query.action
+
+    # Replay the public input. Ash fills in defaults and prepares the fresh hop query.
+    public_keys =
+      for %{name: name, public?: true} <- action.arguments,
+          key <- [name, to_string(name)],
+          do: key
+    args = Map.take(context.query.params, public_keys)
+
     dest
     |> Ash.Query.set_context(
       Map.put(
@@ -490,7 +499,7 @@ defmodule AshArcadic.ManualRelationships.Traverse do
         %{source: context.relationship.source, name: context.relationship.name}
       )
     )
-    |> Ash.Query.for_read(context.query.action.name, context.query.arguments,
+    |> Ash.Query.for_read(action.name, args,
       actor: context.actor,
       authorize?: context.authorize?,
       tenant: context.tenant,

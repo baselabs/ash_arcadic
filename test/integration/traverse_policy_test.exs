@@ -134,7 +134,7 @@ defmodule AshArcadic.Integration.TraversePolicyTest do
     assert "LEAF" in (unauth.descendants_strict |> Enum.map(& &1.name))
   end
 
-  test "per-hop read preparations receive the caller context and relationship arguments",
+  test "per-hop preparations receive the caller context, public input, and private defaults",
        %{admin: admin} do
     source = create_attr("p1", "org1", "P1", true)
     create_attr("ok", "org1", "OK", true)
