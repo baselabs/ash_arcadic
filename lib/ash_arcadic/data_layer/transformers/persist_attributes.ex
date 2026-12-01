@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.Transformers.PersistAttributes do
   @moduledoc false
   use Spark.Dsl.Transformer
