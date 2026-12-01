@@ -29,6 +29,21 @@ defmodule AshArcadic.DataLayer.SkeletonTest do
     assert {Ash.Type.String, _} = Map.fetch!(Info.attribute_types(AshArcadic.Test.Basic), :name)
   end
 
+  test "compiled attribute metadata includes framework-generated foreign keys" do
+    resource = AshArcadic.Test.RelPost
+
+    assert {:ok, %{author_id: "author_id"} = properties} =
+             Spark.Dsl.Extension.fetch_persisted(resource, :ash_arcadic_attribute_map)
+
+    assert {:ok, %{author_id: {Ash.Type.String, _}} = types} =
+             Spark.Dsl.Extension.fetch_persisted(resource, :ash_arcadic_attribute_types)
+
+    assert Info.attribute_map(resource) == properties
+    assert Info.attribute_types(resource) == types
+    assert Info.stored_field?(resource, :author_id)
+    refute Info.stored_field?(AshArcadic.Test.Basic, :computed)
+  end
+
   test "resource_to_query returns an %AshArcadic.Query{} carrying resource/client/label" do
     q = AshArcadic.DataLayer.resource_to_query(AshArcadic.Test.Basic, AshArcadic.Test.Domain)
 

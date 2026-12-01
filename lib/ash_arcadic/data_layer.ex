@@ -232,6 +232,7 @@ defmodule AshArcadic.DataLayer do
   use Spark.Dsl.Extension,
     sections: [@arcade],
     transformers: [AshArcadic.DataLayer.Transformers.EnsureLabelled],
+    persisters: [AshArcadic.DataLayer.Transformers.PersistAttributes],
     verifiers: [
       AshArcadic.DataLayer.Verifiers.ValidateLabelFormat,
       AshArcadic.DataLayer.Verifiers.ValidatePropertyNames,

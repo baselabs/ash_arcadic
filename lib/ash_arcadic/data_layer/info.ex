@@ -79,6 +79,11 @@ defmodule AshArcadic.DataLayer.Info do
 
   @spec attribute_map(Ash.Resource.t()) :: %{atom() => String.t()}
   def attribute_map(resource) do
+    Extension.get_persisted(resource, :ash_arcadic_attribute_map) || build_attribute_map(resource)
+  end
+
+  @doc false
+  def build_attribute_map(resource) do
     skip = skip(resource)
 
     resource
@@ -103,6 +108,12 @@ defmodule AshArcadic.DataLayer.Info do
 
   @spec attribute_types(Ash.Resource.t()) :: %{atom() => {Ash.Type.t(), keyword()}}
   def attribute_types(resource) do
+    Extension.get_persisted(resource, :ash_arcadic_attribute_types) ||
+      build_attribute_types(resource)
+  end
+
+  @doc false
+  def build_attribute_types(resource) do
     resource
     |> ResourceInfo.attributes()
     |> Map.new(&{&1.name, {&1.type, &1.constraints}})
@@ -120,7 +131,7 @@ defmodule AshArcadic.DataLayer.Info do
   """
   @spec stored_field?(Ash.Resource.t(), atom()) :: boolean()
   def stored_field?(resource, field) when is_atom(field),
-    do: Map.has_key?(attribute_map(resource), field)
+    do: not is_nil(ResourceInfo.attribute(resource, field)) and field not in skip(resource)
 
   @doc """
   Whether `field` may be translated into a Cypher VALUE expression — a stored property
