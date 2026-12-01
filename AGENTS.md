@@ -174,4 +174,3 @@ metadata (or current requirements before publication).
   `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `usage-rules.md`,
   `LICENSE`, and `documentation/` (tutorials, guides, and generated DSL reference).
 - Keep the charter, plans, reviews, and handoffs under the ignored `docs/` directory.
-  Keep the public repository's roadmap in the ignored `.kimosabe/ROADMAP.md`.
