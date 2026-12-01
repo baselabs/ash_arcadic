@@ -7,10 +7,13 @@ defmodule AshArcadic.DataLayer.Info do
   alias Ash.Resource.Info, as: ResourceInfo
   alias Spark.Dsl.Extension
 
-  @spec client(Ash.Resource.t()) :: module() | nil
+  @typedoc "A resource module or its DSL state (transformers and verifiers pass the state)."
+  @type dsl_or_resource :: Ash.Resource.t() | Spark.Dsl.t()
+
+  @spec client(dsl_or_resource()) :: module() | nil
   def client(resource), do: Extension.get_opt(resource, [:arcade], :client)
 
-  @spec database(Ash.Resource.t()) :: String.t() | nil
+  @spec database(dsl_or_resource()) :: String.t() | nil
   def database(resource), do: Extension.get_opt(resource, [:arcade], :database)
 
   @doc """
@@ -18,71 +21,72 @@ defmodule AshArcadic.DataLayer.Info do
   resource sets none (the client conn's own `timeout:` is then the floor). The data layer
   applies it to every wire call via its per-op conn derivation.
   """
-  @spec timeout(Ash.Resource.t()) :: pos_integer() | nil
+  @spec timeout(dsl_or_resource()) :: pos_integer() | nil
   def timeout(resource), do: Extension.get_opt(resource, [:arcade], :timeout)
 
   @spec label(Ash.Resource.t()) :: atom() | String.t()
   def label(resource),
     do: Extension.get_opt(resource, [:arcade], :label) || default_label(resource)
 
-  @spec skip(Ash.Resource.t()) :: [atom()]
+  @spec skip(dsl_or_resource()) :: [atom()]
   def skip(resource), do: Extension.get_opt(resource, [:arcade], :skip, [])
 
-  @spec sensitive(Ash.Resource.t()) :: [atom()]
+  @spec sensitive(dsl_or_resource()) :: [atom()]
   def sensitive(resource), do: Extension.get_opt(resource, [:arcade], :sensitive, [])
 
-  @spec tenant_database(Ash.Resource.t()) :: {module(), atom(), list()} | nil
+  @spec tenant_database(dsl_or_resource()) :: {module(), atom(), list()} | nil
   def tenant_database(resource), do: Extension.get_opt(resource, [:arcade], :tenant_database, nil)
 
-  @spec edges(Ash.Resource.t()) :: [AshArcadic.Edge.t()]
+  @spec edges(dsl_or_resource()) :: [AshArcadic.Edge.t()]
   def edges(resource) do
     resource
     |> Extension.get_entities([:arcade])
     |> Enum.filter(&match?(%AshArcadic.Edge{}, &1))
   end
 
-  @spec vector_indexes(Ash.Resource.t()) :: [AshArcadic.VectorIndex.t()]
+  @spec vector_indexes(dsl_or_resource()) :: [AshArcadic.VectorIndex.t()]
   def vector_indexes(resource) do
     resource
     |> Extension.get_entities([:arcade])
     |> Enum.filter(&match?(%AshArcadic.VectorIndex{}, &1))
   end
 
-  @spec vector_index(Ash.Resource.t(), atom()) :: AshArcadic.VectorIndex.t() | nil
+  @spec vector_index(dsl_or_resource(), atom()) :: AshArcadic.VectorIndex.t() | nil
   def vector_index(resource, name) when is_atom(name) do
     resource |> vector_indexes() |> Enum.find(&(&1.name == name))
   end
 
-  @spec sparse_vector_indexes(Ash.Resource.t()) :: [AshArcadic.SparseVectorIndex.t()]
+  @spec sparse_vector_indexes(dsl_or_resource()) :: [AshArcadic.SparseVectorIndex.t()]
   def sparse_vector_indexes(resource) do
     resource
     |> Extension.get_entities([:arcade])
     |> Enum.filter(&match?(%AshArcadic.SparseVectorIndex{}, &1))
   end
 
-  @spec sparse_vector_index(Ash.Resource.t(), atom()) :: AshArcadic.SparseVectorIndex.t() | nil
+  @spec sparse_vector_index(dsl_or_resource(), atom()) :: AshArcadic.SparseVectorIndex.t() | nil
   def sparse_vector_index(resource, name) when is_atom(name) do
     resource |> sparse_vector_indexes() |> Enum.find(&(&1.name == name))
   end
 
-  @spec full_text_indexes(Ash.Resource.t()) :: [AshArcadic.FullTextIndex.t()]
+  @spec full_text_indexes(dsl_or_resource()) :: [AshArcadic.FullTextIndex.t()]
   def full_text_indexes(resource) do
     resource
     |> Extension.get_entities([:arcade])
     |> Enum.filter(&match?(%AshArcadic.FullTextIndex{}, &1))
   end
 
-  @spec full_text_index(Ash.Resource.t(), atom()) :: AshArcadic.FullTextIndex.t() | nil
+  @spec full_text_index(dsl_or_resource(), atom()) :: AshArcadic.FullTextIndex.t() | nil
   def full_text_index(resource, name) when is_atom(name) do
     resource |> full_text_indexes() |> Enum.find(&(&1.name == name))
   end
 
-  @spec attribute_map(Ash.Resource.t()) :: %{atom() => String.t()}
+  @spec attribute_map(dsl_or_resource()) :: %{atom() => String.t()}
   def attribute_map(resource) do
     Extension.get_persisted(resource, :ash_arcadic_attribute_map) || build_attribute_map(resource)
   end
 
   @doc false
+  @spec build_attribute_map(dsl_or_resource()) :: %{atom() => String.t()}
   def build_attribute_map(resource) do
     skip = skip(resource)
 
@@ -108,13 +112,14 @@ defmodule AshArcadic.DataLayer.Info do
 
   def property_name(_resource, field), do: field
 
-  @spec attribute_types(Ash.Resource.t()) :: %{atom() => {Ash.Type.t(), keyword()}}
+  @spec attribute_types(dsl_or_resource()) :: %{atom() => {Ash.Type.t(), keyword()}}
   def attribute_types(resource) do
     Extension.get_persisted(resource, :ash_arcadic_attribute_types) ||
       build_attribute_types(resource)
   end
 
   @doc false
+  @spec build_attribute_types(dsl_or_resource()) :: %{atom() => {Ash.Type.t(), keyword()}}
   def build_attribute_types(resource) do
     resource
     |> ResourceInfo.attributes()
@@ -131,7 +136,7 @@ defmodule AshArcadic.DataLayer.Info do
   against a non-existent property, which ArcadeDB treats as null (a silently arbitrary sort /
   a silent default aggregate value).
   """
-  @spec stored_field?(Ash.Resource.t(), atom()) :: boolean()
+  @spec stored_field?(dsl_or_resource(), atom()) :: boolean()
   def stored_field?(resource, field) when is_atom(field),
     do: not is_nil(ResourceInfo.attribute(resource, field)) and field not in skip(resource)
 
@@ -144,7 +149,7 @@ defmodule AshArcadic.DataLayer.Info do
   (`project_filter_guard_presence_predicate_coverage`). Presence (`is_nil`) uses `stored_field?/2`
   alone — a sensitive field IS presence-checkable (the documented oracle, D9).
   """
-  @spec value_translatable_field?(Ash.Resource.t(), atom()) :: boolean()
+  @spec value_translatable_field?(dsl_or_resource(), atom()) :: boolean()
   def value_translatable_field?(resource, field) when is_atom(field),
     do: stored_field?(resource, field) and field not in sensitive(resource)
 
