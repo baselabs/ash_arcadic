@@ -31,11 +31,32 @@ defmodule AshArcadic.Multitenancy do
   The passthrough branch echoes the tenant id into that surface — a tenant space whose
   id is itself classified should set `tenant_database` to hash it (see usage-rules).
   """
+  alias AshArcadic.Cast
   alias AshArcadic.DataLayer.Info
 
   @max_bytes 128
   @identifier_body ~r/\A[A-Za-z0-9_]+\z/
   @identifier_full ~r/\A[A-Za-z][A-Za-z0-9_]*\z/
+
+  @doc false
+  def attribute_scope(resource, tenant) do
+    if Ash.Resource.Info.multitenancy_strategy(resource) == :attribute do
+      case Ash.ToTenant.to_tenant(tenant, resource) do
+        normalized when normalized in [nil, false, ""] ->
+          {:error, :tenant_required}
+
+        normalized ->
+          attr = Ash.Resource.Info.multitenancy_attribute(resource)
+          {module, function, args} = Ash.Resource.Info.multitenancy_parse_attribute(resource)
+          value = apply(module, function, [normalized | args])
+          stored = Cast.serialize_value(value, Map.get(Info.attribute_types(resource), attr))
+
+          if is_nil(stored), do: {:error, :tenant_required}, else: {:ok, {attr, stored}}
+      end
+    else
+      {:ok, nil}
+    end
+  end
 
   @doc "The ArcadeDB database name for `resource` + `tenant`, or a value-free raise (fail-closed)."
   @spec database_name(Ash.Resource.t(), term()) :: String.t()

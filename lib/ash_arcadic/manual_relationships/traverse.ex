@@ -530,9 +530,9 @@ defmodule AshArcadic.ManualRelationships.Traverse do
   # conn). Mirrors DataLayer.read_conn/2's database selection.
   def resolve_database(source, tenant) do
     if strategy(source) == :context do
-      case blank_tenant(tenant) do
-        :blank -> {:error, :tenant_required}
-        :ok -> {:ok, Multitenancy.database_name(source, tenant)}
+      case Ash.ToTenant.to_tenant(tenant, source) do
+        normalized when normalized in [nil, false, ""] -> {:error, :tenant_required}
+        normalized -> {:ok, Multitenancy.database_name(source, normalized)}
       end
     else
       {:ok, Info.database(source)}
@@ -544,18 +544,19 @@ defmodule AshArcadic.ManualRelationships.Traverse do
   # (no :attribute endpoint). Mixed discriminators → fail closed BEFORE any query.
   # Blank tenant on a scoped traversal → fail closed.
   def resolve_tenant(source, dest, tenant) do
-    case scope_decision(strategy(source), attr(source), strategy(dest), attr(dest)) do
-      :none ->
-        {:ok, nil, nil}
+    with {:ok, src_scope} <- Multitenancy.attribute_scope(source, tenant),
+         {:ok, dest_scope} <- Multitenancy.attribute_scope(dest, tenant) do
+      case scope_decision(strategy(source), attr(source), strategy(dest), attr(dest)) do
+        :none ->
+          {:ok, nil, nil}
 
-      {:error, :mixed_attribute} = err ->
-        err
+        {:ok, attr} when is_nil(src_scope) or is_nil(dest_scope) or src_scope === dest_scope ->
+          {_field, value} = src_scope || dest_scope
+          {:ok, attr, value}
 
-      {:ok, scope_attr} ->
-        case blank_tenant(tenant) do
-          :blank -> {:error, :tenant_required}
-          :ok -> {:ok, scope_attr, tenant}
-        end
+        _ ->
+          {:error, :mixed_attribute}
+      end
     end
   end
 
@@ -634,7 +635,7 @@ defmodule AshArcadic.ManualRelationships.Traverse do
     do:
       QueryFailed.exception(
         query: "ArcadeDB traversal",
-        reason: "traversal across resources with different multitenancy attributes is unsupported"
+        reason: "traversal across resources with incompatible multitenancy discriminators is unsupported"
       )
 
   defp traverse_error({:unencodable_id, field}),
@@ -699,7 +700,4 @@ defmodule AshArcadic.ManualRelationships.Traverse do
       to_string(Ash.Resource.Info.multitenancy_attribute(resource))
     end
   end
-
-  defp blank_tenant(t) when t in [nil, ""], do: :blank
-  defp blank_tenant(_), do: :ok
 end

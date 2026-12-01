@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Supply the caller's context and read-action arguments to traversal preparations before they run.
+- Normalize graph tenants for each endpoint and reject traversals with incompatible stored
+  discriminators.
 - Adopt Ash's `mix check` tooling and REUSE licensing.
 
 ## [2.1.0] - 2026-11-29

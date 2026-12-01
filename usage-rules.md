@@ -1043,7 +1043,9 @@ across the affected pages can observe a mixed state during publication.
   (source or destination) on an `:attribute`-multitenant resource is scoped by ITS
   own discriminator in the `WHERE` *before* the MERGE/CREATE/DELETE rel-pattern
   (never inlined into a node pattern) — each side's value is that resource's
-  `parse_attribute(to_tenant)` serialization, bound as its own param. This covers
+  `parse_attribute(to_tenant)` serialization, bound as its own param. Each endpoint converts
+  the original Ash tenant for its own resource. Traversal uses the same conversion and
+  requires both endpoints to agree when one path predicate scopes them. This covers
   the mixed shape where a **global source** links an `:attribute`-multitenant
   destination: the destination is scoped by its own discriminator and the action
   requires a tenant (a blank tenant fails closed before any write). When the

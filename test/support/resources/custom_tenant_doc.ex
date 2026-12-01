@@ -12,6 +12,12 @@ defmodule AshArcadic.Test.OrgRef do
 end
 
 defimpl Ash.ToTenant, for: AshArcadic.Test.OrgRef do
+  def to_tenant(%AshArcadic.Test.OrgRef{id: id}, AshArcadic.Test.EdgeAttrPerson),
+    do: "edge_" <> id
+
+  def to_tenant(%AshArcadic.Test.OrgRef{id: id}, AshArcadic.Test.TraverseAttrNode),
+    do: "path_" <> id
+
   def to_tenant(%AshArcadic.Test.OrgRef{id: id}, _resource), do: id
 end
 

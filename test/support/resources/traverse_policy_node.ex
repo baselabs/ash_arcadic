@@ -96,7 +96,7 @@ defmodule AshArcadic.Test.TraversePolicyNode do
       argument :include_strict, :boolean, allow_nil?: false
 
       prepare fn query, context ->
-        if context.actor && context.tenant && context.authorize? &&
+        if context.actor && context.tenant && not is_nil(context.authorize?) &&
              Ash.Query.get_argument(query, :include_strict) do
           query
         else

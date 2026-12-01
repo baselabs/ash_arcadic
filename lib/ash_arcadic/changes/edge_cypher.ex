@@ -16,6 +16,7 @@ defmodule AshArcadic.Changes.EdgeCypher do
   alias AshArcadic.Cast
   alias AshArcadic.DataLayer.Info
   alias AshArcadic.Identifier
+  alias AshArcadic.Multitenancy
 
   @doc false
   # Resolves the named edge on the resource, raising if it isn't declared.
@@ -99,8 +100,8 @@ defmodule AshArcadic.Changes.EdgeCypher do
   # Returns `{:ok, nil}` when neither endpoint is `:attribute`, else
   # `{:ok, %{src: {attr, bound}} and/or %{dest: {attr, bound}}}`.
   def tenant_spec(resource, edge, changeset) do
-    with {:ok, src_scope} <- endpoint_scope(resource, changeset),
-         {:ok, dest_scope} <- endpoint_scope(edge.destination, changeset) do
+    with {:ok, src_scope} <- Multitenancy.attribute_scope(resource, changeset.tenant),
+         {:ok, dest_scope} <- Multitenancy.attribute_scope(edge.destination, changeset.tenant) do
       scope =
         %{}
         |> Map.put(:src, src_scope)
@@ -108,31 +109,6 @@ defmodule AshArcadic.Changes.EdgeCypher do
         |> Map.reject(fn {_k, v} -> is_nil(v) end)
 
       {:ok, if(scope == %{}, do: nil, else: scope)}
-    end
-  end
-
-  defp endpoint_scope(resource, changeset) do
-    if Ash.Resource.Info.multitenancy_strategy(resource) == :attribute do
-      case changeset.to_tenant do
-        tenant when tenant in [nil, ""] ->
-          {:error, :tenant_required}
-
-        tenant ->
-          attr = Ash.Resource.Info.multitenancy_attribute(resource)
-          {m, f, a} = Ash.Resource.Info.multitenancy_parse_attribute(resource)
-          # The same normalize -> parse -> serialize composition as the vector and
-          # update_many tenant predicates (sibling parity): the discriminator a vertex
-          # row stores is serialize(parse(to_tenant)).
-          value =
-            tenant
-            |> Ash.ToTenant.to_tenant(resource)
-            |> then(&apply(m, f, [&1 | a]))
-            |> Cast.serialize_value(Map.get(Info.attribute_types(resource), attr))
-
-          {:ok, {attr, value}}
-      end
-    else
-      {:ok, nil}
     end
   end
 

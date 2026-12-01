@@ -34,13 +34,13 @@ defmodule AshArcadic.Changes.EdgeCypherTest do
   end
 
   test "tenant_spec/3 fails closed :tenant_required on a blank tenant for an :attribute endpoint" do
-    changeset = %Ash.Changeset{resource: EdgeAttrPerson, to_tenant: nil}
+    changeset = %Ash.Changeset{resource: EdgeAttrPerson, tenant: nil}
     edge = %AshArcadic.Edge{name: :friends, destination: EdgeAttrPerson}
 
     assert {:error, :tenant_required} = EdgeCypher.tenant_spec(EdgeAttrPerson, edge, changeset)
 
     assert {:error, :tenant_required} =
-             EdgeCypher.tenant_spec(EdgeAttrPerson, edge, %{changeset | to_tenant: ""})
+             EdgeCypher.tenant_spec(EdgeAttrPerson, edge, %{changeset | tenant: ""})
   end
 
   test "tenant_spec/3 normalizes a struct tenant via Ash.ToTenant before binding (dest-only scope)" do
@@ -48,7 +48,8 @@ defmodule AshArcadic.Changes.EdgeCypherTest do
     # tenant, not the raw term — a raw %OrgRef{} would never match a stored string row.
     changeset = %Ash.Changeset{
       resource: AshArcadic.Test.Unlabelled,
-      to_tenant: %AshArcadic.Test.OrgRef{id: "acme"}
+      tenant: %AshArcadic.Test.OrgRef{id: "acme"},
+      to_tenant: "acme"
     }
 
     edge = %AshArcadic.Edge{name: :x, destination: AshArcadic.Test.CustomTenantDoc}
@@ -60,6 +61,16 @@ defmodule AshArcadic.Changes.EdgeCypherTest do
 
     assert attr == :org_id
     assert bound == "acme"
+  end
+
+  test "each edge endpoint converts the original tenant for its resource" do
+    source = AshArcadic.Test.CustomTenantDoc
+    tenant = %AshArcadic.Test.OrgRef{id: "acme"}
+    changeset = Ash.Changeset.set_tenant(Ash.Changeset.new(source), tenant)
+    edge = %AshArcadic.Edge{name: :x, destination: EdgeAttrPerson}
+
+    assert {:ok, %{src: {:org_id, "acme"}, dest: {:tenant, "edge_acme"}}} =
+             EdgeCypher.tenant_spec(source, edge, changeset)
   end
 
   test "source_where/1 binds each PK field as $src_<field>" do

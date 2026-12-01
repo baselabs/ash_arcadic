@@ -217,6 +217,20 @@ defmodule AshArcadic.ManualRelationships.TraverseTest do
     end
   end
 
+  test "traversal uses normalized tenants for the database and path discriminator" do
+    tenant = %AshArcadic.Test.OrgRef{id: "acme"}
+
+    assert Traverse.resolve_database(AshArcadic.Test.TraverseContextNode, tenant) ==
+             {:ok, "t_acme"}
+
+    resource = AshArcadic.Test.TraverseAttrNode
+
+    assert Traverse.resolve_tenant(resource, resource, tenant) == {:ok, "org_id", "path_acme"}
+
+    assert Traverse.resolve_tenant(resource, AshArcadic.Test.CustomTenantDoc, tenant) ==
+             {:error, :mixed_attribute}
+  end
+
   describe "resolve_database/2 + resolve_tenant/3 (fail-closed seams, no server)" do
     alias AshArcadic.Test.{TraverseAttrNode, TraverseAttrTeam, TraverseContextNode}
 
