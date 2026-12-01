@@ -35,6 +35,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateRelationshipFk do
   compiles clean and fails only when the relationship is loaded.
   """
   use Spark.Dsl.Verifier
+  alias Spark.Dsl.Entity
   alias Spark.Dsl.Verifier
   alias Spark.Error.DslError
 
@@ -55,7 +56,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateRelationshipFk do
     |> Enum.reduce_while(:ok, fn rel, :ok ->
       case offending_join_attr(rel, sensitive, local) do
         nil -> {:cont, :ok}
-        attr -> {:halt, reject(module, rel.name, attr)}
+        attr -> {:halt, reject(module, rel, attr)}
       end
     end)
   end
@@ -73,13 +74,14 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateRelationshipFk do
     end)
   end
 
-  defp reject(module, rel_name, attr) do
+  defp reject(module, relationship, attr) do
     {:error,
      DslError.exception(
        module: module,
-       path: [:relationships, rel_name],
+       path: [:relationships, relationship.name],
+       location: Entity.anno(relationship),
        message:
-         "relationship #{inspect(rel_name)} joins on attribute #{inspect(attr)}, which is " <>
+         "relationship #{inspect(relationship.name)} joins on attribute #{inspect(attr)}, which is " <>
            "`sensitive` (app-side-encrypted binary). An encrypted FK cannot be IN-joined and " <>
            "silently breaks relationship loading; a join key must be plaintext. Remove it from " <>
            "`sensitive`, or use a non-sensitive join attribute."

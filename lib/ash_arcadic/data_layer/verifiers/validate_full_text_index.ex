@@ -10,6 +10,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateFullTextIndex do
   use Spark.Dsl.Verifier
 
   alias AshArcadic.FullTextIndex
+  alias Spark.Dsl.Entity
   alias Spark.Dsl.Verifier
   alias Spark.Error.DslError
 
@@ -32,7 +33,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateFullTextIndex do
     Enum.reduce_while(indexes, :ok, fn index, :ok ->
       case verify_index(index, attrs, skip, sensitive) do
         :ok -> {:cont, :ok}
-        {:error, message} -> {:halt, fail(module, message)}
+        {:error, message} -> {:halt, fail(module, index, message)}
       end
     end)
   end
@@ -80,8 +81,13 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateFullTextIndex do
     end
   end
 
-  defp fail(module, message) do
+  defp fail(module, index, message) do
     {:error,
-     DslError.exception(module: module, path: [:arcade, :full_text_index], message: message)}
+     DslError.exception(
+       module: module,
+       path: [:arcade, :full_text_index],
+       location: Entity.anno(index),
+       message: message
+     )}
   end
 end

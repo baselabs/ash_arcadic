@@ -7,6 +7,7 @@ defmodule AshArcadic.DataLayer.EncodeGateTest do
 
   require Ash.Query
   alias AshArcadic.DataLayer, as: DL
+  alias AshArcadic.Errors.BackendFailed
   alias AshArcadic.Errors.CreateFailed
   alias AshArcadic.Errors.UpdateFailed
   alias AshArcadic.Test.EncodeDoc
@@ -132,12 +133,13 @@ defmodule AshArcadic.DataLayer.EncodeGateTest do
   end
 
   # Positive control: an encodable :map value must pass the gate and proceed to the
-  # write path (which then fails only on MockClient's bad auth — a reason WITHOUT the
-  # encode-gate string), proving the gate does not blanket-reject :map attributes.
+  # write path and reach MockClient's unreachable transport.
   test "an encodable :map value passes the gate (reaches the write path)" do
     cs = %Ash.Changeset{resource: EncodeDoc, attributes: %{id: "e1", data: %{"k" => "ok"}}}
-    assert {:error, %CreateFailed{} = err} = DL.create(EncodeDoc, cs)
-    refute err.reason =~ "not JSON-encodable"
+    assert {:error, %BackendFailed{operation: "ArcadeDB create", reason: reason}} =
+             DL.create(EncodeDoc, cs)
+
+    assert reason =~ "ArcadeDB transport error"
   end
 
   # The poisoned-filter-literal class (review catch): every OTHER write constructor gates
@@ -180,8 +182,10 @@ defmodule AshArcadic.DataLayer.EncodeGateTest do
         filter: filter
       }
 
-      assert {:error, %UpdateFailed{} = err} = DL.update(EncodeDoc, cs)
-      refute err.reason =~ "not JSON-encodable"
+      assert {:error, %BackendFailed{operation: "ArcadeDB update", reason: reason}} =
+               DL.update(EncodeDoc, cs)
+
+      assert reason =~ "ArcadeDB transport error"
     end
   end
 end

@@ -22,6 +22,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateVectorIndex do
   never a value.
   """
   use Spark.Dsl.Verifier
+  alias Spark.Dsl.Entity
   alias Spark.Dsl.Verifier
   alias Spark.Error.DslError
 
@@ -47,38 +48,32 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateVectorIndex do
 
   defp each_index(module, indexes, by_name, skip, sensitive) do
     Enum.reduce_while(indexes, :ok, fn index, :ok ->
-      case verify_index(module, index, by_name, skip, sensitive) do
+      case verify_index(index, by_name, skip, sensitive) do
         :ok -> {:cont, :ok}
-        {:error, _} = err -> {:halt, err}
+        {:error, message} -> {:halt, fail(module, index, message)}
       end
     end)
   end
 
-  defp verify_index(module, %{name: name}, by_name, skip, sensitive) do
+  defp verify_index(%{name: name}, by_name, skip, sensitive) do
     cond do
       not Map.has_key?(by_name, name) ->
-        fail(module, "#{inspect(name)} is not a declared attribute (a typo indexes nothing).")
+        {:error, "#{inspect(name)} is not a declared attribute (a typo indexes nothing)."}
 
       name in skip ->
-        fail(
-          module,
-          "#{inspect(name)} is in `skip`, so it is never stored as an ArcadeDB property — " <>
-            "a vector index over it would target nothing."
-        )
+        {:error,
+         "#{inspect(name)} is in `skip`, so it is never stored as an ArcadeDB property — " <>
+           "a vector index over it would target nothing."}
 
       name in sensitive ->
-        fail(
-          module,
-          "#{inspect(name)} is `sensitive`, so it must be encrypted-binary (Rule 3) and cannot " <>
-            "be a float-array vector index. A vector-indexed property is plaintext by design."
-        )
+        {:error,
+         "#{inspect(name)} is `sensitive`, so it must be encrypted-binary (Rule 3) and cannot " <>
+           "be a float-array vector index. A vector-indexed property is plaintext by design."}
 
       not array_typed?(Map.fetch!(by_name, name)) ->
-        fail(
-          module,
-          "#{inspect(name)} is not array-typed; a vector index requires an array attribute " <>
-            "(e.g. `{:array, :float}`) to hold the embedding."
-        )
+        {:error,
+         "#{inspect(name)} is not array-typed; a vector index requires an array attribute " <>
+           "(e.g. `{:array, :float}`) to hold the embedding."}
 
       true ->
         :ok
@@ -90,7 +85,13 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateVectorIndex do
   defp array_typed?(%{type: {:array, _}}), do: true
   defp array_typed?(_attr), do: false
 
-  defp fail(module, message) do
-    {:error, DslError.exception(module: module, path: [:arcade, :vector_index], message: message)}
+  defp fail(module, index, message) do
+    {:error,
+     DslError.exception(
+       module: module,
+       path: [:arcade, :vector_index],
+       location: Entity.anno(index),
+       message: message
+     )}
   end
 end

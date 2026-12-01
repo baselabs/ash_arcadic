@@ -23,6 +23,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSensitive do
   """
   use Spark.Dsl.Verifier
   alias AshArcadic.Cast
+  alias Spark.Dsl.Transformer
   alias Spark.Dsl.Verifier
   alias Spark.Error.DslError
 
@@ -35,55 +36,48 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSensitive do
   end
 
   defp do_verify(dsl_state, sensitive) do
-    module = Verifier.get_persisted(dsl_state, :module)
     skip = Verifier.get_option(dsl_state, [:arcade], :skip, [])
     attrs = Verifier.get_entities(dsl_state, [:attributes])
     by_name = Map.new(attrs, &{&1.name, &1})
     tenant_attr = Verifier.get_option(dsl_state, [:multitenancy], :attribute)
 
-    with :ok <- known(module, sensitive, by_name),
-         :ok <- not_discriminator(module, sensitive, tenant_attr),
-         :ok <- encrypted_or_skipped(module, sensitive, by_name, skip) do
-      edge_property_arguments(module, sensitive, dsl_state)
+    with :ok <- known(dsl_state, sensitive, by_name),
+         :ok <- not_discriminator(dsl_state, sensitive, tenant_attr),
+         :ok <- encrypted_or_skipped(dsl_state, sensitive, by_name, skip) do
+      edge_property_arguments(dsl_state, sensitive)
     end
   end
 
-  defp known(module, sensitive, by_name) do
+  defp known(dsl_state, sensitive, by_name) do
     case Enum.reject(sensitive, &Map.has_key?(by_name, &1)) do
       [] ->
         :ok
 
       unknown ->
-        {:error,
-         DslError.exception(
-           module: module,
-           path: [:arcade, :sensitive],
-           message:
-             "#{inspect(unknown)} in `sensitive` is not a declared attribute. " <>
-               "A typo here silently protects nothing, so it fails closed."
-         )}
+        fail(
+          dsl_state,
+          "#{inspect(unknown)} in `sensitive` is not a declared attribute. " <>
+            "A typo here silently protects nothing, so it fails closed."
+        )
     end
   end
 
-  defp not_discriminator(_module, _sensitive, nil), do: :ok
+  defp not_discriminator(_dsl_state, _sensitive, nil), do: :ok
 
-  defp not_discriminator(module, sensitive, tenant_attr) do
+  defp not_discriminator(dsl_state, sensitive, tenant_attr) do
     if tenant_attr in sensitive do
-      {:error,
-       DslError.exception(
-         module: module,
-         path: [:arcade, :sensitive],
-         message:
-           "the multitenancy attribute #{inspect(tenant_attr)} cannot be `sensitive`: " <>
-             "it is a plaintext selector by design (Ash injects it as a plaintext filter and " <>
-             "force-set; AshArcadic holds no key material to encrypt it)."
-       )}
+      fail(
+        dsl_state,
+        "the multitenancy attribute #{inspect(tenant_attr)} cannot be `sensitive`: " <>
+          "it is a plaintext selector by design (Ash injects it as a plaintext filter and " <>
+          "force-set; AshArcadic holds no key material to encrypt it)."
+      )
     else
       :ok
     end
   end
 
-  defp encrypted_or_skipped(module, sensitive, by_name, skip) do
+  defp encrypted_or_skipped(dsl_state, sensitive, by_name, skip) do
     offender =
       Enum.find(sensitive, fn name ->
         attr = Map.fetch!(by_name, name)
@@ -95,15 +89,12 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSensitive do
         :ok
 
       name ->
-        {:error,
-         DslError.exception(
-           module: module,
-           path: [:arcade, :sensitive],
-           message:
-             "sensitive attribute #{inspect(name)} must be binary-storage-typed or listed " <>
-               "in `skip`. A sensitive attribute stored as plaintext defeats the classification; " <>
-               "store app-side-encrypted bytes in a :binary-typed attribute, or skip it."
-         )}
+        fail(
+          dsl_state,
+          "sensitive attribute #{inspect(name)} must be binary-storage-typed or listed " <>
+            "in `skip`. A sensitive attribute stored as plaintext defeats the classification; " <>
+            "store app-side-encrypted bytes in a :binary-typed attribute, or skip it."
+        )
     end
   end
 
@@ -112,7 +103,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSensitive do
   # classified datum flows onto edges as plaintext through a same-named plaintext
   # argument. (AshArcadic.Changes.CreateEdge enforces the runtime half for
   # undeclared/injected arguments.)
-  defp edge_property_arguments(module, sensitive, dsl_state) do
+  defp edge_property_arguments(dsl_state, sensitive) do
     edge_keys =
       dsl_state
       |> Verifier.get_entities([:arcade])
@@ -134,16 +125,13 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSensitive do
           :ok
 
         {action_name, arg_name} ->
-          {:error,
-           DslError.exception(
-             module: module,
-             path: [:arcade, :sensitive],
-             message:
-               "edge property #{inspect(arg_name)} names a sensitive attribute, so every " <>
-                 "same-named action argument must be a binary-storage-typed declared action " <>
-                 "argument — otherwise the classified datum reaches edges as plaintext. " <>
-                 "Offending argument on action #{inspect(action_name)}; retype it :binary or rename it."
-           )}
+          fail(
+            dsl_state,
+            "edge property #{inspect(arg_name)} names a sensitive attribute, so every " <>
+              "same-named action argument must be a binary-storage-typed declared action " <>
+              "argument — otherwise the classified datum reaches edges as plaintext. " <>
+              "Offending argument on action #{inspect(action_name)}; retype it :binary or rename it."
+          )
       end
     end
   end
@@ -157,5 +145,15 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSensitive do
       nil -> nil
       arg -> {action.name, arg.name}
     end
+  end
+
+  defp fail(dsl_state, message) do
+    {:error,
+     DslError.exception(
+       module: Verifier.get_persisted(dsl_state, :module),
+       path: [:arcade, :sensitive],
+       location: Transformer.get_opt_anno(dsl_state, [:arcade], :sensitive),
+       message: message
+     )}
   end
 end

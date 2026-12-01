@@ -99,12 +99,14 @@ defmodule AshArcadic.DataLayer.Info do
   @doc false
   def property_name(nil, field), do: field
 
-  def property_name(resource, field) do
+  def property_name(resource, field) when is_atom(field) or is_binary(field) do
     case ResourceInfo.attribute(resource, field) do
       nil -> field
       attribute -> property_name(attribute)
     end
   end
+
+  def property_name(_resource, field), do: field
 
   @spec attribute_types(Ash.Resource.t()) :: %{atom() => {Ash.Type.t(), keyword()}}
   def attribute_types(resource) do

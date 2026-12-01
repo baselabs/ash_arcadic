@@ -7,6 +7,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidatePropertyNames do
   use Spark.Dsl.Verifier
 
   alias AshArcadic.DataLayer.Info
+  alias Spark.Dsl.Entity
   alias Spark.Dsl.Verifier
   alias Spark.Error.DslError
 
@@ -29,22 +30,23 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidatePropertyNames do
 
     cond do
       not Arcadic.Identifier.valid?(property) ->
-        invalid(dsl_state, attribute.name, "must resolve to a valid ArcadeDB property name")
+        invalid(dsl_state, attribute, "must resolve to a valid ArcadeDB property name")
 
       MapSet.member?(seen, property) ->
-        invalid(dsl_state, attribute.name, "must resolve to a unique ArcadeDB property name")
+        invalid(dsl_state, attribute, "must resolve to a unique ArcadeDB property name")
 
       true ->
         {:cont, MapSet.put(seen, property)}
     end
   end
 
-  defp invalid(dsl_state, field, message) do
+  defp invalid(dsl_state, attribute, message) do
     {:halt,
      {:error,
       DslError.exception(
         module: Verifier.get_persisted(dsl_state, :module),
-        path: [:attributes, field, :source],
+        path: [:attributes, attribute.name, :source],
+        location: Entity.property_anno(attribute, :source) || Entity.anno(attribute),
         message: message
       )}}
   end

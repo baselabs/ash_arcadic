@@ -207,10 +207,20 @@ defmodule AshArcadic.TransactionTest do
     end
 
     test "a blank context tenant returns Ash's tenant-required error" do
-      query = %AshArcadic.Query{resource: TxContextRes, database: nil}
+      changeset = %Ash.Changeset{resource: TxContextRes}
 
-      assert {:error, %Ash.Error.Invalid.TenantRequired{resource: TxContextRes}} =
-               DL.run_query(query, TxContextRes)
+      for database <- [nil, ""] do
+        query = %AshArcadic.Query{resource: TxContextRes, database: database}
+
+        assert {:error, %Ash.Error.Invalid.TenantRequired{resource: TxContextRes}} =
+                 DL.run_query(query, TxContextRes)
+
+        assert {:error, %Ash.Error.Invalid.TenantRequired{resource: TxContextRes}} =
+                 DL.update_query(query, changeset, TxContextRes, %{})
+
+        assert {:error, %Ash.Error.Invalid.TenantRequired{resource: TxContextRes}} =
+                 DL.destroy_query(query, changeset, TxContextRes, %{})
+      end
     end
   end
 

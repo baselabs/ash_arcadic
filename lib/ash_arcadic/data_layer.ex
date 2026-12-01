@@ -874,9 +874,9 @@ defmodule AshArcadic.DataLayer do
   end
 
   defp do_run_query(%AshArcadic.Query{aggregates: aggs} = query, resource) do
-    {cypher, params} = AshArcadic.Query.to_cypher(query)
-
-    with :ok <- check_before_lock(query, params),
+    with :ok <- require_query_database(query, resource),
+         {cypher, params} = AshArcadic.Query.to_cypher(query),
+         :ok <- check_before_lock(query, params),
          {:ok, conn} <- read_conn(query, resource) do
       case query_rows(conn, cypher, params) do
         {:ok, rows} ->
@@ -2874,9 +2874,9 @@ defmodule AshArcadic.DataLayer do
   end
 
   defp do_update_query_statement(query, changeset, resource, opts) do
-    {where, where_params} = AshArcadic.Query.where_and_params(query)
-
-    with {:ok, set_clause, params} <- Write.build_set(resource, changeset, where_params),
+    with :ok <- require_query_database(query, resource),
+         {where, where_params} = AshArcadic.Query.where_and_params(query),
+         {:ok, set_clause, params} <- Write.build_set(resource, changeset, where_params),
          # Gate EVERY bound value — the $paramN atomic-RHS/WHERE scalars AND the nested
          # "static" map (Jason.encode recurses into it). A poisoned binary in ANY of them
          # fails closed value-free here instead of surfacing as the wire-level encode error.
@@ -3116,14 +3116,14 @@ defmodule AshArcadic.DataLayer do
   end
 
   defp do_destroy_query_statement(query, changeset, resource, opts) do
-    {where, params} = AshArcadic.Query.where_and_params(query)
-
     # Gate the WHERE $paramN scalars before the wire — SYMMETRIC with update_query (whose merged
     # params are gated at do_update_query_statement). Ash's :string cast accepts a non-UTF8 binary,
     # so a poisoned filter literal reaches params un-gated and would otherwise surface only
     # at the wire (a byte-echoing `Jason.EncodeError` raise on arcadic 1.1; a generic typed
     # `:invalid_params` on >= 1.2 — Rule 4). Value-free QueryFailed, before any conn/DELETE.
-    with :ok <- destroy_where_encode_gate(params),
+    with :ok <- require_query_database(query, resource),
+         {where, params} = AshArcadic.Query.where_and_params(query),
+         :ok <- destroy_where_encode_gate(params),
          {:ok, conn} <- query_write_conn(query, resource, changeset) do
       label = validated_label(resource)
       return? = Map.get(opts, :return_records?, false)
@@ -3775,14 +3775,18 @@ defmodule AshArcadic.DataLayer do
   end
 
   defp resolve_query_conn(query, resource, mode) do
-    if strategy(resource) == :context and query.database in [nil, ""] do
-      {:error, :tenant_required}
-    else
+    with :ok <- require_query_database(query, resource) do
       resource
       |> target_conn(query.database, query.tenant, query.context)
       |> Transaction.resolve_conn(mode)
       |> apply_query_timeout(query)
     end
+  end
+
+  defp require_query_database(query, resource) do
+    if query.database in [nil, ""] and strategy(resource) == :context,
+      do: {:error, :tenant_required},
+      else: :ok
   end
 
   defp apply_query_timeout({:ok, %Arcadic.Conn{} = conn}, %AshArcadic.Query{timeout: t}),

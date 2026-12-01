@@ -26,6 +26,7 @@ defmodule AshArcadic.Replicant.Verifiers.ValidatePrimaryKeyNotSkipped do
   compile guard on the plaintext mirror identity.
   """
   use Spark.Dsl.Verifier
+  alias Spark.Dsl.Transformer
   alias Spark.Dsl.Verifier
   alias Spark.Error.DslError
 
@@ -47,6 +48,7 @@ defmodule AshArcadic.Replicant.Verifiers.ValidatePrimaryKeyNotSkipped do
          DslError.exception(
            module: Verifier.get_persisted(dsl_state, :module),
            path: [:replicant, :skip],
+           location: Transformer.get_opt_anno(dsl_state, [:replicant], :skip),
            message:
              "the primary-key attribute #{inspect(attr.name)} of a `replicant` mirror " <>
                "must not be in the replicant `skip` list: `attrs_for_upsert/2` drops every " <>

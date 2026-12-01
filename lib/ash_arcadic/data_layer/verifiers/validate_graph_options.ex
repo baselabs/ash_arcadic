@@ -57,7 +57,12 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateGraphOptions do
       nil
     else
       {:error, message} ->
-        error(module, [:actions, action.name, :change], Entity.anno(declaration), message)
+        error(
+          module,
+          [:actions, action.name, :change],
+          Entity.anno(declaration) || Entity.anno(action),
+          message
+        )
     end
   end
 

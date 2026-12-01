@@ -18,6 +18,7 @@ defmodule AshArcadic.Replicant.Verifiers.ValidateArcadeDataLayer do
   use Spark.Dsl.Verifier
   alias Ash.Resource.Info, as: ResourceInfo
   alias AshArcadic.DataLayer
+  alias Spark.Dsl.Transformer
   alias Spark.Dsl.Verifier
   alias Spark.Error.DslError
 
@@ -34,6 +35,7 @@ defmodule AshArcadic.Replicant.Verifiers.ValidateArcadeDataLayer do
          DslError.exception(
            module: module,
            path: [:replicant],
+           location: Transformer.get_section_anno(dsl_state, [:replicant]),
            message:
              "a `replicant` mirror target must use the AshArcadic data layer (got " <>
                "#{inspect(other)}): the CDC sink mirrors rows through AshArcadic's own " <>

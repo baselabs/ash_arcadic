@@ -25,6 +25,7 @@ defmodule AshArcadic.Replicant.Verifiers.ValidatePrimaryKeyNotSensitive do
   is already a plaintext natural/surrogate key upstream).
   """
   use Spark.Dsl.Verifier
+  alias Spark.Dsl.Transformer
   alias Spark.Dsl.Verifier
   alias Spark.Error.DslError
 
@@ -46,6 +47,7 @@ defmodule AshArcadic.Replicant.Verifiers.ValidatePrimaryKeyNotSensitive do
          DslError.exception(
            module: Verifier.get_persisted(dsl_state, :module),
            path: [:arcade, :sensitive],
+           location: Transformer.get_opt_anno(dsl_state, [:arcade], :sensitive),
            message:
              "the primary-key attribute #{inspect(attr.name)} of a `replicant` mirror " <>
                "cannot be `sensitive`: the sink builds the mirror identity from the source " <>

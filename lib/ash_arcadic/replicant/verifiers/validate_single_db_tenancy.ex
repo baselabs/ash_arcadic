@@ -18,6 +18,7 @@ defmodule AshArcadic.Replicant.Verifiers.ValidateSingleDbTenancy do
   or absent tenancy is permitted on a replicant resource; `:context` is rejected.
   """
   use Spark.Dsl.Verifier
+  alias Spark.Dsl.Transformer
   alias Spark.Dsl.Verifier
   alias Spark.Error.DslError
 
@@ -29,6 +30,7 @@ defmodule AshArcadic.Replicant.Verifiers.ValidateSingleDbTenancy do
          DslError.exception(
            module: Verifier.get_persisted(dsl_state, :module),
            path: [:multitenancy, :strategy],
+           location: Transformer.get_opt_anno(dsl_state, [:multitenancy], :strategy),
            message:
              "a `replicant` resource must not use `:context` multitenancy: a `:context` " <>
                "mirror maps tenants to different ArcadeDB databases, so a tenant-blind " <>

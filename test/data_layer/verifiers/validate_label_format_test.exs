@@ -49,7 +49,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateLabelFormatTest do
         end
       end
 
-    refute is_nil(error.location)
+    assert to_string(:erl_anno.file(error.location)) == __ENV__.file
   end
 
   test "a valid explicit label compiles clean (positive control)" do

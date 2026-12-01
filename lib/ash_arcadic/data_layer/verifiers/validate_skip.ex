@@ -12,6 +12,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSkip do
   `--warnings-as-errors`, with no runtime signal.
   """
   use Spark.Dsl.Verifier
+  alias Spark.Dsl.Transformer
   alias Spark.Dsl.Verifier
   alias Spark.Error.DslError
 
@@ -35,6 +36,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateSkip do
          DslError.exception(
            module: Verifier.get_persisted(dsl_state, :module),
            path: [:arcade, :skip],
+           location: Transformer.get_opt_anno(dsl_state, [:arcade], :skip),
            message:
              "primary key attribute(s) #{inspect(bad)} must not be in `skip`: the PK " <>
                "property would never be written, so every update/destroy matches zero rows " <>

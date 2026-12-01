@@ -15,6 +15,8 @@ defmodule AshArcadic.MixProject do
       elixir: "~> 1.18",
       start_permanent: Mix.env() == :prod,
       elixirc_paths: elixirc_paths(Mix.env()),
+      # Spark records declaration locations only when debug info is enabled.
+      test_elixirc_options: [debug_info: true],
       consolidate_protocols: Mix.env() != :test,
       deps: deps(),
       package: package(),

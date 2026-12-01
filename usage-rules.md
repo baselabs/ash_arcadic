@@ -30,8 +30,9 @@ _An Ash DataLayer for ArcadeDB (native OpenCypher over HTTP)._
 - **Parameters only.** Every value reaches ArcadeDB as a bound `$param` via
   `arcadic`; identifiers (labels, db names) are allowlist-validated. No string
   interpolation into Cypher.
-- **Backend failures.** Transport, server, and stored-data failures return a redacted
-  `AshArcadic.Errors.BackendFailed` under `Ash.Error.Unknown`. A rejected caller
+- **Backend failures.** Reads and writes (including upserts, deletes, and bulk writes)
+  report transport, server, and stored-data failures as redacted
+  `AshArcadic.Errors.BackendFailed` errors under `Ash.Error.Unknown`. A rejected caller
   parameter still surfaces under `Ash.Error.Invalid`.
 - **Physical property names.** An attribute's `source:` names its stored property.
   Use attribute names in Ash filters, sorts, identities, relationships, and index

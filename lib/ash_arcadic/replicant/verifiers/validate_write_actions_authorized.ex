@@ -39,6 +39,7 @@ defmodule AshArcadic.Replicant.Verifiers.ValidateWriteActionsAuthorized do
   belt-and-suspenders.
   """
   use Spark.Dsl.Verifier
+  alias Spark.Dsl.Entity
   alias Spark.Dsl.Verifier
   alias Spark.Error.DslError
 
@@ -62,6 +63,7 @@ defmodule AshArcadic.Replicant.Verifiers.ValidateWriteActionsAuthorized do
        DslError.exception(
          module: Verifier.get_persisted(dsl_state, :module),
          path: [:actions],
+         location: write_actions |> hd() |> Entity.anno(),
          message:
            "a `replicant` resource with write action(s) #{inspect(unlocked)} declares no " <>
              "authorizer, so those actions are ungated and the effect-once seam-lock is " <>

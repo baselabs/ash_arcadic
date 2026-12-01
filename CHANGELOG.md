@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Normalize graph tenants for each endpoint and reject traversals with incompatible stored
   discriminators.
 - **Breaking:** Reject a blank context tenant before invoking `tenant_database` and return
-  Ash's typed tenant-required error.
+  Ash's typed tenant-required error before rendering a read or query-scoped write.
 - Build each CDC sink's resolver index at runtime and cache it by sink module so sinks
   sharing a slot name cannot reuse each other's index.
 - **Breaking:** Use Ash attribute sources as physical ArcadeDB property names. Migrate renamed
@@ -30,7 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** Apply the runtime identifier rules to resource and edge labels at their
   DSL declarations.
 - **Breaking:** Validate search, graph, backfill, and CDC options with Spark. Reject undeclared
-  edge and action argument references when compiling a resource.
+  edge and action argument references when compiling a resource. Verifier errors point to
+  their DSL declarations when Spark source annotations are available.
 - **Breaking:** Report ArcadeDB transport and stored-data failures as redacted
   `Ash.Error.Unknown` errors.
 - Let the HTTP transport encode ordinary read parameters once while retaining pre-session

@@ -8,6 +8,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateDatabase do
   # identifier. `:context` tenant databases are validated at resolve time by
   # AshArcadic.Multitenancy; this guards only the DSL-static default.
   use Spark.Dsl.Verifier
+  alias Spark.Dsl.Transformer
   alias Spark.Dsl.Verifier
   alias Spark.Error.DslError
 
@@ -25,6 +26,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateDatabase do
            DslError.exception(
              module: Verifier.get_persisted(dsl_state, :module),
              path: [:arcade, :database],
+             location: Transformer.get_opt_anno(dsl_state, [:arcade], :database),
              message:
                "Invalid database name: must be a valid ArcadeDB identifier " <>
                  "(start with a letter, then letters/digits/underscores, ≤128 bytes)."

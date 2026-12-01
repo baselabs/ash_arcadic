@@ -7,6 +7,8 @@ if Code.ensure_loaded?(Replicant.Sink) do
     @moduledoc false
     use ExUnit.Case, async: true
 
+    import ExUnit.CaptureLog, only: [with_log: 1]
+
     alias AshArcadic.Replicant.Error
     alias AshArcadic.Replicant.Resolver
 
@@ -396,7 +398,10 @@ if Code.ensure_loaded?(Replicant.Sink) do
     describe "writable_target/2 (shares the classify guard with attrs_for_upsert/2)" do
       test "maps a declared column to its target atom, skips undeclared/skip columns" do
         assert Resolver.writable_target(OrdersMirror, "name") == {:ok, :name}
-        assert Resolver.writable_target(OrdersMirror, "not_a_column") == :skip
+        assert {:skip, log} =
+                 with_log(fn -> Resolver.writable_target(OrdersMirror, "not_a_column") end)
+
+        assert log =~ ~s(dropping unmapped source column "not_a_column")
         assert Resolver.writable_target(NotesSkipMirror, "internal_notes") == :skip
       end
 

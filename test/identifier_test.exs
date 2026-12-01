@@ -21,10 +21,11 @@ defmodule AshArcadic.IdentifierTest do
     assert_raise ArgumentError, fn -> Identifier.validate!("_x") end
   end
 
-  test "fails closed on degenerate atoms (nil/booleans must not become a literal identifier)" do
-    assert_raise ArgumentError, fn -> Identifier.validate!(nil) end
-    assert_raise ArgumentError, fn -> Identifier.validate!(true) end
-    assert_raise ArgumentError, fn -> Identifier.validate!(false) end
+  @tag invalid_identifiers: [nil, true, false]
+  test "rejects nil and booleans as identifiers", context do
+    for identifier <- context.invalid_identifiers do
+      assert_raise ArgumentError, fn -> Identifier.validate!(identifier) end
+    end
   end
 
   test "raises value-free on an invalid atom (the invalid-atom path)" do
@@ -32,8 +33,9 @@ defmodule AshArcadic.IdentifierTest do
     refute err.message =~ "1bad"
   end
 
-  test "raises a value-free ArgumentError (not FunctionClauseError) on non-atom/binary input" do
-    err = assert_raise ArgumentError, fn -> Identifier.validate!(123) end
+  @tag invalid_identifier: 123
+  test "raises a value-free ArgumentError on non-atom/binary input", context do
+    err = assert_raise ArgumentError, fn -> Identifier.validate!(context.invalid_identifier) end
     refute err.message =~ "123"
   end
 end

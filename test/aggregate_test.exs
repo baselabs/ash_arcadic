@@ -147,9 +147,10 @@ defmodule AshArcadic.AggregateTest do
 
   describe "build_statement/3 — one statement per aggregate (§6.1)" do
     alias AshArcadic.Query
+    alias AshArcadic.Test.ContextDoc
 
     defp base_query(filters \\ [], params \\ %{}) do
-      %Query{resource: __MODULE__, label: :Person, filters: filters, params: params}
+      %Query{resource: ContextDoc, label: :ContextDoc, filters: filters, params: params}
     end
 
     test "count over the base filter (no field), no companion" do
@@ -158,7 +159,7 @@ defmodule AshArcadic.AggregateTest do
       assert {:ok, cypher, params} =
                Aggregate.build_statement(q, agg(:count), @types)
 
-      assert cypher == "MATCH (n:Person) WHERE n.t = $param1 RETURN count(n) AS agg0"
+      assert cypher == "MATCH (n:ContextDoc) WHERE n.t = $param1 RETURN count(n) AS agg0"
       assert params == %{"param1" => "org1"}
     end
 
@@ -167,7 +168,7 @@ defmodule AshArcadic.AggregateTest do
                Aggregate.build_statement(base_query(), agg(:sum, field: :amount), @types)
 
       assert cypher ==
-               "MATCH (n:Person) RETURN sum(n.amount) AS agg0, count(n.amount) AS agg0_card"
+               "MATCH (n:ContextDoc) RETURN sum(n.amount) AS agg0, count(n.amount) AS agg0_card"
     end
 
     test "first emits WITH n ORDER BY <sort> then head(collect) + companion" do
@@ -176,22 +177,18 @@ defmodule AshArcadic.AggregateTest do
       assert {:ok, cypher, _} = Aggregate.build_statement(base_query(), a, @types)
 
       assert cypher ==
-               "MATCH (n:Person) WITH n ORDER BY n.amount DESC RETURN head(collect(n.amount)) AS agg0, count(n.amount) AS agg0_card"
+               "MATCH (n:ContextDoc) WITH n ORDER BY n.amount DESC RETURN head(collect(n.amount)) AS agg0, count(n.amount) AS agg0_card"
     end
 
     test "per-aggregate filter is ANDed onto the base filter" do
-      # base filter scopes tenant; the aggregate's own filter (age == 5) is distinct.
-      # Uses AshArcadic.Test.Basic's EXISTING :age integer attribute — Basic's attribute_map
-      # is pinned by skeleton_test.exs (== assertion), so do NOT add attributes to Basic.
-      # Filter.translate reads attr names structurally, so parsing against Basic while the
-      # base_query resource is the test module is fine (translate ignores the query resource).
+      # The base filter scopes by tenant; the aggregate has its own name filter.
       q = base_query(["n.t = $param1"], %{"param1" => "org1"})
-      agg_query = %Ash.Query{filter: Ash.Filter.parse!(AshArcadic.Test.Basic, age: 5)}
+      agg_query = %Ash.Query{filter: Ash.Filter.parse!(ContextDoc, name: "Ada")}
       a = agg(:count, query: agg_query)
       assert {:ok, cypher, params} = Aggregate.build_statement(q, a, @types)
-      assert cypher =~ "WHERE n.t = $param1 AND n.age = $param2"
+      assert cypher =~ "WHERE n.t = $param1 AND n.name = $param2"
       assert cypher =~ "RETURN count(n) AS agg0"
-      assert params["param2"] == 5
+      assert params["param2"] == "Ada"
     end
 
     test "a non-aggregatable field fails closed value-free (no cypher built)" do
@@ -208,7 +205,7 @@ defmodule AshArcadic.AggregateTest do
       assert {:ok, cypher, _} = Aggregate.build_statement(q, agg(:count), @types)
 
       assert cypher ==
-               "MATCH (n:Person) WHERE n.t = $param1 " <>
+               "MATCH (n:ContextDoc) WHERE n.t = $param1 " <>
                  "WITH n.name AS __d0, collect(n)[0] AS n RETURN count(n) AS agg0"
     end
 
@@ -219,7 +216,7 @@ defmodule AshArcadic.AggregateTest do
           distinct_sort: [{:amount, :desc}]
         )
 
-      agg_query = %Ash.Query{filter: Ash.Filter.parse!(AshArcadic.Test.Basic, age: 5)}
+      agg_query = %Ash.Query{filter: Ash.Filter.parse!(ContextDoc, name: "Ada")}
 
       assert {:ok, cypher, params} =
                Aggregate.build_statement(q, agg(:count, query: agg_query), @types)
@@ -227,11 +224,11 @@ defmodule AshArcadic.AggregateTest do
       # ETS-reference parity: base filters scope PRE-dedup (tenant predicate included); the
       # aggregate's OWN filter applies to the surviving representatives (post-dedup).
       assert cypher ==
-               "MATCH (n:Person) WHERE n.t = $param1 " <>
+               "MATCH (n:ContextDoc) WHERE n.t = $param1 " <>
                  "WITH n ORDER BY n.amount DESC WITH n.name AS __d0, collect(n)[0] AS n " <>
-                 "WITH n WHERE n.age = $param2 RETURN count(n) AS agg0"
+                 "WITH n WHERE n.name = $param2 RETURN count(n) AS agg0"
 
-      assert params["param2"] == 5
+      assert params["param2"] == "Ada"
     end
 
     test "distinct + outer sort/limit bound the representatives before the fold" do
@@ -248,7 +245,7 @@ defmodule AshArcadic.AggregateTest do
       # The query sort doubles as the representative fallback (distinct_sort ‖ sort) and as
       # the paging order; limit bounds the deduped set exactly as the read would return it.
       assert cypher ==
-               "MATCH (n:Person) " <>
+               "MATCH (n:ContextDoc) " <>
                  "WITH n ORDER BY n.amount ASC WITH n.name AS __d0, collect(n)[0] AS n " <>
                  "WITH n ORDER BY n.amount ASC LIMIT 10 " <>
                  "RETURN sum(n.amount) AS agg0, count(n.amount) AS agg0_card"

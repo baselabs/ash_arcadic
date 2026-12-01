@@ -40,7 +40,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateGraphOptionsTest do
       end
 
     assert error.message =~ "invalid traversal options"
-    refute is_nil(error.location)
+    assert to_string(:erl_anno.file(error.location)) == __ENV__.file
   end
 
   test "an edge change rejects a destination argument the action never declared" do
@@ -72,6 +72,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateGraphOptionsTest do
       end
 
     assert error.message =~ "must name a declared action argument"
+    assert to_string(:erl_anno.file(error.location)) == __ENV__.file
   end
 
   test "edge changes reject undeclared options" do
