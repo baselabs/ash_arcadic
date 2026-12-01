@@ -31,6 +31,14 @@ including vector and full-text indexes, over the new properties and update any r
 Cypher or host migrations that reference them. Verify the migrated graph, then
 resume traffic with the new version.
 
+### Option validation
+
+Vector search preparations, edge changes, traversal relationships, and the CDC
+sink check their named options. Fix misspelled keys and pass values of the declared
+types. For each edge change, declare the edge and the destination argument named
+by `to:` on the action. A declared argument with a nil or empty value still means
+there are no destinations to change.
+
 ## 2.0.x → 2.1.0
 
 The optional CDC sink now accepts Replicant 2 as well as 1.6. A host can stay on

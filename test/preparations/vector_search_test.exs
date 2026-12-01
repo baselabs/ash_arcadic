@@ -6,6 +6,11 @@ defmodule AshArcadic.Preparations.VectorSearchTest do
   use ExUnit.Case, async: true
   alias AshArcadic.Preparations.VectorSearch
 
+  test "rejects unknown vector search options" do
+    assert {:error, "invalid vector search options"} =
+             VectorSearch.init(index: :embedding, allow_global: true)
+  end
+
   defmodule Doc do
     use Ash.Resource,
       domain: AshArcadic.Test.Domain,

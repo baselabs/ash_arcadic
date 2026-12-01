@@ -239,6 +239,7 @@ defmodule AshArcadic.DataLayer do
       AshArcadic.DataLayer.Verifiers.ValidateSkip,
       AshArcadic.DataLayer.Verifiers.ValidateMultitenancyAttr,
       AshArcadic.DataLayer.Verifiers.ValidateEdge,
+      AshArcadic.DataLayer.Verifiers.ValidateGraphOptions,
       AshArcadic.DataLayer.Verifiers.ValidateRelationshipFk,
       AshArcadic.DataLayer.Verifiers.ValidateVectorIndex,
       AshArcadic.DataLayer.Verifiers.ValidateSparseVectorIndex,

@@ -33,6 +33,10 @@ defmodule AshArcadic.Changes.CreateEdge do
   alias AshArcadic.Transaction
 
   @impl true
+  def init(opts),
+    do: EdgeCypher.change_options(opts, replace?: [type: :boolean, default: false])
+
+  @impl true
   def change(changeset, opts, _context) do
     Ash.Changeset.after_action(changeset, fn changeset, record ->
       run(changeset, record, opts)

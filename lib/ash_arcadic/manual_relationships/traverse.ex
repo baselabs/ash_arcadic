@@ -100,6 +100,18 @@ defmodule AshArcadic.ManualRelationships.Traverse do
     )
   end
 
+  @option_schema [
+    edge_label: [type: {:or, [:atom, :string]}, required: true],
+    direction: [type: {:in, [:outgoing, :incoming, :both]}, default: :outgoing],
+    min_depth: [type: :pos_integer, default: 1],
+    max_depth: [type: :pos_integer, required: true],
+    scope_edges: [type: :boolean, default: true],
+    per_source_limit: [type: {:or, [:pos_integer, {:in, [nil]}]}, default: nil],
+    per_source_offset: [type: :non_neg_integer, default: 0]
+  ]
+  @options Spark.Options.new!(@option_schema)
+  @option_keys Keyword.keys(@option_schema)
+
   @doc false
   # Validates the manual opts. Raises a value-free ArgumentError on any bad value
   # (config/programmer error). Returns {edge_label, direction, min_depth, max_depth,
@@ -109,59 +121,41 @@ defmodule AshArcadic.ManualRelationships.Traverse do
   # caps each source's destinations); per_source_offset default 0 = no skip (a non-negative
   # integer skips that many per source).
   def validate_opts!(opts) do
-    edge_label =
-      Keyword.get(opts, :edge_label) ||
-        raise(ArgumentError, "traverse requires :edge_label")
-
-    _ = Identifier.validate!(edge_label)
-    direction = Keyword.get(opts, :direction, :outgoing)
-
-    unless direction in [:outgoing, :incoming, :both] do
-      raise ArgumentError, "traverse :direction must be :outgoing | :incoming | :both"
+    case validate_opts(opts) do
+      {:ok, opts} -> opts
+      {:error, message} -> raise ArgumentError, message
     end
-
-    max_depth = Keyword.get(opts, :max_depth)
-    min_depth = Keyword.get(opts, :min_depth, 1)
-
-    unless is_integer(max_depth) and max_depth >= 1 do
-      raise ArgumentError,
-            "traverse :max_depth must be an integer >= 1 (unbounded `*` is forbidden)"
-    end
-
-    unless is_integer(min_depth) and min_depth >= 1 and min_depth <= max_depth do
-      raise ArgumentError,
-            "traverse :min_depth must be an integer with 1 <= min_depth <= max_depth"
-    end
-
-    scope_edges? = Keyword.get(opts, :scope_edges, true)
-
-    unless is_boolean(scope_edges?) do
-      raise ArgumentError, "traverse :scope_edges must be a boolean"
-    end
-
-    {per_source_limit, per_source_offset} = validate_paging!(opts)
-
-    {edge_label, direction, min_depth, max_depth, scope_edges?, per_source_limit,
-     per_source_offset}
   end
 
-  # Validates the per-source paging opts (Slice-3 P2), returning {per_source_limit,
-  # per_source_offset}. per_source_limit default nil = unbounded (else a positive integer);
-  # per_source_offset default 0 = no skip (else a non-negative integer). Value-free raises.
-  defp validate_paging!(opts) do
-    per_source_limit = Keyword.get(opts, :per_source_limit)
+  defp validate_opts(opts) do
+    with true <- Keyword.keyword?(opts),
+         {:ok, opts} <- Spark.Options.validate(opts, @options) do
+      cond do
+        not Identifier.valid?(opts[:edge_label]) ->
+          {:error, "traverse :edge_label must be a valid ArcadeDB identifier"}
 
-    unless is_nil(per_source_limit) or (is_integer(per_source_limit) and per_source_limit >= 1) do
-      raise ArgumentError, "traverse :per_source_limit must be a positive integer or nil"
+        opts[:min_depth] > opts[:max_depth] ->
+          {:error, "traverse :min_depth must be at most :max_depth"}
+
+        true ->
+          {:ok,
+           {opts[:edge_label], opts[:direction], opts[:min_depth], opts[:max_depth],
+            opts[:scope_edges], opts[:per_source_limit], opts[:per_source_offset]}}
+      end
+    else
+      {:error, %{key: key}} when key in @option_keys ->
+        {:error, "traverse option #{inspect(key)} is missing or invalid"}
+
+      _ ->
+        {:error, "invalid traversal options"}
     end
+  end
 
-    per_source_offset = Keyword.get(opts, :per_source_offset, 0)
-
-    unless is_integer(per_source_offset) and per_source_offset >= 0 do
-      raise ArgumentError, "traverse :per_source_offset must be a non-negative integer"
+  @doc false
+  def validate_relationship_opts(opts, cardinality) do
+    with {:ok, {_, _, _, _, _, limit, offset}} <- validate_opts(opts) do
+      validate_cardinality(limit, offset, cardinality)
     end
-
-    {per_source_limit, per_source_offset}
   end
 
   @doc false
@@ -171,16 +165,21 @@ defmodule AshArcadic.ManualRelationships.Traverse do
   # time (config error) — symmetric guards, since an offset on :one would otherwise silently
   # return the (offset+1)-th destination instead of the first. Unit-tested directly (the raise
   # through Ash.load is re-wrapped, so assert on THIS, not the load path).
-  def check_cardinality!(nil, 0, _card), do: :ok
+  def check_cardinality!(limit, offset, cardinality) do
+    case validate_cardinality(limit, offset, cardinality) do
+      :ok -> :ok
+      {:error, message} -> raise ArgumentError, message
+    end
+  end
 
-  def check_cardinality!(_limit, _offset, :one),
+  defp validate_cardinality(nil, 0, _cardinality), do: :ok
+
+  defp validate_cardinality(_limit, _offset, :one),
     do:
-      raise(
-        ArgumentError,
-        "traverse :per_source_limit / :per_source_offset are unsupported on a :one relationship"
-      )
+      {:error,
+       "traverse :per_source_limit / :per_source_offset are unsupported on a :one relationship"}
 
-  def check_cardinality!(_limit, _offset, _many), do: :ok
+  defp validate_cardinality(_limit, _offset, _many), do: :ok
 
   @doc false
   # Pure per-node-scope decision from both endpoints' strategies/attrs:

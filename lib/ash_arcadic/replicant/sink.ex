@@ -58,19 +58,35 @@ defmodule AshArcadic.ReplicantSink do
   alias AshArcadic.Replicant.Resolver
   alias AshArcadic.Replicant.Sink.Impl
 
+  @options Spark.Options.new!(
+             domains: [type: {:list, :module}, required: true],
+             checkpoint_resource: [type: :module, required: true],
+             slot_name: [type: :string, required: true]
+           )
+
+  @doc false
+  def validate_options!(opts) do
+    with true <- Keyword.keyword?(opts),
+         {:ok, opts} <- Spark.Options.validate(opts, @options) do
+      opts
+    else
+      _ ->
+        raise ArgumentError,
+              "invalid ReplicantSink options (expected domains, checkpoint_resource, slot_name)"
+    end
+  end
+
   @doc false
   defmacro __using__(opts) do
-    domains = Keyword.fetch!(opts, :domains)
-    checkpoint_resource = Keyword.fetch!(opts, :checkpoint_resource)
-    slot_name = Keyword.fetch!(opts, :slot_name)
-
     quote do
       @behaviour Replicant.Sink
 
+      sink_options = AshArcadic.ReplicantSink.validate_options!(unquote(opts))
+
       @ash_arcadic_replicant_config %{
-        resolver: Resolver.compile_index(unquote(domains)),
-        checkpoint: unquote(checkpoint_resource),
-        slot: unquote(slot_name)
+        resolver: Resolver.compile_index(sink_options[:domains]),
+        checkpoint: sink_options[:checkpoint_resource],
+        slot: sink_options[:slot_name]
       }
 
       @doc false
@@ -80,7 +96,10 @@ defmodule AshArcadic.ReplicantSink do
       defp __config__, do: Impl.config(__ash_arcadic_replicant_config__())
 
       @impl Replicant.Sink
-      def checkpoint, do: {:ok, unquote(checkpoint_resource).for_slot(unquote(slot_name))}
+      def checkpoint do
+        %{checkpoint: checkpoint, slot: slot} = @ash_arcadic_replicant_config
+        {:ok, checkpoint.for_slot(slot)}
+      end
 
       @impl Replicant.Sink
       def handle_transaction(txn), do: Apply.apply_transaction(__config__(), txn)

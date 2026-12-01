@@ -18,6 +18,19 @@ defmodule AshArcadic.Changes.EdgeCypher do
   alias AshArcadic.Identifier
   alias AshArcadic.Multitenancy
 
+  @edge_options [edge: [type: :atom, required: true], to: [type: :atom, required: true]]
+
+  @doc false
+  def change_options(opts, extra_schema \\ []) do
+    with true <- Keyword.keyword?(opts),
+         {:ok, opts} <- Spark.Options.validate(opts, @edge_options ++ extra_schema),
+         false <- is_nil(opts[:edge]) or is_nil(opts[:to]) do
+      {:ok, opts}
+    else
+      _ -> {:error, "invalid edge change options"}
+    end
+  end
+
   @doc false
   # Resolves the named edge on the resource, raising if it isn't declared.
   def fetch_edge!(resource, name) do

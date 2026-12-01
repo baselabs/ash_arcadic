@@ -115,6 +115,17 @@ defmodule AshArcadic.StoredValueBackfillTest do
              StoredValueBackfill.convert("private", StoredType, {:ok, "private", 42})
   end
 
+  test "option errors return bounded reasons without rendering inputs" do
+    assert {:error, :invalid_options} =
+             StoredValueBackfill.run(nil, [], batch_size: "private-value")
+
+    assert {:error, :invalid_options} =
+             StoredValueBackfill.run(nil, [], batch_szie: 10)
+
+    assert {:error, :source_required} = StoredValueBackfill.run(nil, [], [])
+    assert {:error, :source_required} = StoredValueBackfill.run(nil, [], source: "private-value")
+  end
+
   defp assert_conversion(spec, old, evidence, new) do
     assert {:ok, ^new} = StoredValueBackfill.convert(old, spec, evidence)
     assert :unchanged = StoredValueBackfill.convert(new, spec, evidence)

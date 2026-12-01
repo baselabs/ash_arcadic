@@ -35,25 +35,25 @@ defmodule AshArcadic.ManualRelationships.TraverseTest do
     end
 
     test "raises value-free on a non-boolean scope_edges" do
-      assert_raise ArgumentError, ~r/scope_edges must be a boolean/, fn ->
+      assert_raise ArgumentError, ~r/scope_edges/, fn ->
         Traverse.validate_opts!(edge_label: :E, max_depth: 2, scope_edges: :nope)
       end
     end
 
     test "raises value-free when :edge_label missing" do
-      assert_raise ArgumentError, ~r/requires :edge_label/, fn ->
+      assert_raise ArgumentError, ~r/edge_label/, fn ->
         Traverse.validate_opts!(max_depth: 2)
       end
     end
 
     test "raises on a bad direction" do
-      assert_raise ArgumentError, ~r/:direction must be/, fn ->
+      assert_raise ArgumentError, ~r/direction/, fn ->
         Traverse.validate_opts!(edge_label: :E, direction: :sideways, max_depth: 2)
       end
     end
 
     test "raises when :max_depth missing or < 1 (unbounded * forbidden)" do
-      assert_raise ArgumentError, ~r/max_depth must be an integer >= 1/, fn ->
+      assert_raise ArgumentError, ~r/max_depth/, fn ->
         Traverse.validate_opts!(edge_label: :E)
       end
 

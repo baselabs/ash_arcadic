@@ -155,6 +155,17 @@ if Code.ensure_loaded?(Replicant.Sink) do
       end
     end
 
+    test "a misspelled sink option fails during compilation" do
+      assert_raise ArgumentError, ~r/invalid ReplicantSink options/, fn ->
+        defmodule BadSinkOptions do
+          use AshArcadic.ReplicantSink,
+            checkpoint_resource: StubCheckpoint,
+            slot_name: "bad_options",
+            domainz: []
+        end
+      end
+    end
+
     defmodule SameSlotSink do
       @moduledoc false
       use AshArcadic.ReplicantSink,

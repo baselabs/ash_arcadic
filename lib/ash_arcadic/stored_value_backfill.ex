@@ -45,6 +45,13 @@ defmodule AshArcadic.StoredValueBackfill do
   @default_batch_size 200
   @max_batch_size 1_000
   @empty_counts %{scanned: 0, records: 0, properties: 0}
+  @options Spark.Options.new!(
+             tenant: [type: :any, default: nil],
+             context: [type: :map, default: %{}],
+             batch_size: [type: {:in, 1..@max_batch_size}, default: @default_batch_size],
+             dry_run?: [type: :boolean, default: false],
+             source: [type: {:fun, 2}, required: true]
+           )
 
   @type evidence :: {:ok, term(), term()} | {:legacy, term()} | :unknown
   @type source :: (String.t(), atom() -> evidence())
@@ -110,26 +117,15 @@ defmodule AshArcadic.StoredValueBackfill do
     end
   end
 
-  defp settings(opts) when is_list(opts) do
-    defaults = [
-      tenant: nil,
-      context: %{},
-      batch_size: @default_batch_size,
-      dry_run?: false,
-      source: nil
-    ]
-
+  defp settings(opts) do
     with true <- Keyword.keyword?(opts),
-         {:ok, opts} <- Keyword.validate(opts, defaults),
-         true <- is_integer(opts[:batch_size]) and opts[:batch_size] in 1..@max_batch_size,
-         true <- is_boolean(opts[:dry_run?]) and is_map(opts[:context]) do
-      if is_function(opts[:source], 2), do: {:ok, Map.new(opts)}, else: {:error, :source_required}
+         {:ok, opts} <- Spark.Options.validate(opts, @options) do
+      {:ok, Map.new(opts)}
     else
+      {:error, %{key: :source}} -> {:error, :source_required}
       _ -> {:error, :invalid_options}
     end
   end
-
-  defp settings(_), do: {:error, :invalid_options}
 
   defp validate_resource(resource) when is_atom(resource) do
     if ResourceInfo.resource?(resource) and ResourceInfo.data_layer(resource) == DataLayer,

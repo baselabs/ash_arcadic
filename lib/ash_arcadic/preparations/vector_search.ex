@@ -76,20 +76,40 @@ defmodule AshArcadic.Preparations.VectorSearch do
   # REJECTS ef_search/max_distance, so sparse must NOT reuse the dense passthrough.
   @sparse_passthrough [:group_by, :group_size]
 
+  @options Spark.Options.new!(
+             kind: [type: {:in, [:dense, :sparse, :fulltext, :hybrid]}, default: :dense],
+             index: [type: :atom],
+             arms: [type: :any],
+             allow_global?: [type: :boolean, default: false],
+             ef_search: [type: :pos_integer],
+             max_distance: [type: :number],
+             fusion: [type: {:in, [:rrf, :dbsf, :linear]}],
+             weights: [type: {:custom, __MODULE__, :validate_weights, []}],
+             group_by: [type: :string],
+             group_size: [type: :pos_integer]
+           )
+
   @impl true
   def init(opts) do
-    case Keyword.get(opts, :kind, :dense) do
-      kind when kind in [:dense, :sparse, :fulltext] ->
-        validate_index_opt(opts)
-
-      :hybrid ->
-        validate_arms_opt(opts)
-
-      _ ->
-        {:error,
-         "AshArcadic.Preparations.VectorSearch :kind must be :dense, :sparse, :fulltext, or :hybrid"}
+    with true <- Keyword.keyword?(opts),
+         {:ok, opts} <- Spark.Options.validate(opts, @options) do
+      case opts[:kind] do
+        :hybrid -> validate_arms_opt(opts)
+        _ -> validate_index_opt(opts)
+      end
+    else
+      _ -> {:error, "invalid vector search options"}
     end
   end
+
+  @doc false
+  def validate_weights(weights) when is_integer(length(weights)) do
+    if Enum.all?(weights, &is_number/1),
+      do: {:ok, weights},
+      else: {:error, "weights must be a list of numbers"}
+  end
+
+  def validate_weights(_weights), do: {:error, "weights must be a list of numbers"}
 
   defp validate_index_opt(opts) do
     case Keyword.get(opts, :index) do

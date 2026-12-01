@@ -211,6 +211,7 @@ dep, and the three modules that hard-reference `%Replicant.*{}` structs / `Repli
          sink: MyGraph.ReplicantSink}
       ]
 
+  The sink macro validates its options when the module compiles and rejects unknown keys.
   The `:sink` carries `slot_name` + `domains` + checkpoint (the single source of truth); the host
   supplies only `:connection` and `:publication`. On an **empty** checkpoint the pipeline runs a
   full **snapshot** bootstrap (the rebuildable-projection premise — forward-only replay would lose
@@ -1035,8 +1036,9 @@ across the affected pages can observe a mixed state during publication.
         end
       end
 
-- **`to:` names an argument** holding the destination PK (or a list → N edges;
-  nil/empty → no edge, the action still succeeds). Edge **property values come from
+- **`to:` names a declared action argument** holding the destination PK (or a list → N edges;
+  nil/empty → no edge, the action still succeeds). An undeclared edge, undeclared argument,
+  or unknown option fails declaration validation. Edge **property values come from
   same-named DECLARED action arguments**, serialized by the argument's declared type.
 - **Writes run in the action's transaction** (an `after_action` hook). A failed or
   0-row edge write returns `{:error, _}` so Ash rolls the vertex back; a mid-list

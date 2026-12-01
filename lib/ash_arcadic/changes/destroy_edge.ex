@@ -24,6 +24,9 @@ defmodule AshArcadic.Changes.DestroyEdge do
   alias AshArcadic.Telemetry
 
   @impl true
+  def init(opts), do: EdgeCypher.change_options(opts)
+
+  @impl true
   def change(changeset, opts, _context) do
     Ash.Changeset.after_action(changeset, fn changeset, record ->
       run(changeset, record, opts)

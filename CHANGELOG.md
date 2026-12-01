@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of each search index kind.
 - **Breaking:** Apply the runtime identifier rules to resource and edge labels at their
   DSL declarations.
+- **Breaking:** Validate search, graph, backfill, and CDC options with Spark. Reject undeclared
+  edge and action argument references when compiling a resource.
 - Adopt Ash's `mix check` tooling and REUSE licensing.
 
 ## [2.1.0] - 2026-11-29
