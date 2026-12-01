@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.Verifiers.ValidateFullTextIndex do
   @moduledoc """
   Verifies that each `full_text_index` has a unique name across all search indexes

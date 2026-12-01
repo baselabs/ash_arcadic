@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.MockClient do
   @moduledoc false
   @behaviour AshArcadic.Client

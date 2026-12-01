@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Integration.BulkUpsertTest do
   @moduledoc false
   use AshArcadic.Test.IntegrationCase

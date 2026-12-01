@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.Verifiers.ValidateLabelFormat do
   @moduledoc false
   # Validates the (possibly EnsureLabelled-defaulted) label is a valid ArcadeDB

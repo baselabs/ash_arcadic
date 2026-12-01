@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Aggregate do
   @moduledoc """
   Pure aggregate Cypher builder + decoder for AshArcadic. Builds ONE parameterized

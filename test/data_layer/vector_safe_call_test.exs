@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.VectorSafeCallTest do
   @moduledoc """
   DB-free coverage of `safe_vector_call` — the redaction backstop around the arcadic

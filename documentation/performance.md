@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 baselabs
+
+SPDX-License-Identifier: MIT
+-->
+
 # Performance & tuning
 
 Every server-behavior claim on this page was probed live on ArcadeDB **26.8.1**

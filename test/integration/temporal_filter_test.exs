@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Integration.TemporalFilterTest do
   @moduledoc """
   Slice 11 (Task 3, user-directed): temporal range/eq/in comparisons must work, not silently return

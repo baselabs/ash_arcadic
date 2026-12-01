@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.IntegrationCase do
   @moduledoc """
   Base case for AshArcadic integration tests. Creates a randomized throwaway

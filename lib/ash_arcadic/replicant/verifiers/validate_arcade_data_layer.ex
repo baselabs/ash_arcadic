@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Replicant.Verifiers.ValidateArcadeDataLayer do
   @moduledoc """
   Compile-verifier for a `replicant` CDC mirror target: the resource's data layer must be

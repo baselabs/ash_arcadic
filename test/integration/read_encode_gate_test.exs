@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Integration.ReadEncodeGateTest do
   @moduledoc """
   Slice 11 Workstream 2 (adversarial F2): a non-UTF8 binary nested in a READ filter literal reaches

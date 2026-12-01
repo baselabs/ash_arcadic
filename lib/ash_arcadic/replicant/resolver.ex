@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Replicant.Resolver do
   @moduledoc """
   Runtime resolution for the `AshArcadic.Replicant` sink — the tenant/classification

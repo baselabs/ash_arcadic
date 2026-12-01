@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.RelMixedAttrAuthor do
   @moduledoc false
   # Mixed strategy-pair matrix (:context source → :attribute destination). The :attribute DESTINATION

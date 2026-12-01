@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Query.Filter do
   @moduledoc """
   Translates an `Ash.Filter` expression into a parameterized Cypher `WHERE`

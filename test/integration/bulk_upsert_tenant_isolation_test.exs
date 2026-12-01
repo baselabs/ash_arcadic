@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Integration.BulkUpsertTenantIsolationTest do
   @moduledoc """
   Security (spec §9/§13): a fabricated cross-tenant attacker cannot merge across tenants

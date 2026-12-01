@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.Info do
   @moduledoc "Introspection for the `arcade do … end` DSL section."
   alias Ash.Resource.Info, as: ResourceInfo

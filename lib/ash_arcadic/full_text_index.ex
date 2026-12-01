@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.FullTextIndex do
   @moduledoc """
   Declaration for a full-text index in an `arcade do … end` block. The logical `name`

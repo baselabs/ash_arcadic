@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Changes.EdgeCypher do
   @moduledoc false
   # Shared, security-critical builders for the edge change modules

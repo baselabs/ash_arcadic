@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.OrgRef do
   @moduledoc false
   # A STRUCT tenant whose Ash.ToTenant normalization maps it to a DIFFERENT term (the bare id

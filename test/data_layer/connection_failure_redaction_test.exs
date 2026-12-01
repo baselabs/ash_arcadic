@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.ConnectionFailureRedactionTest do
   @moduledoc """
   The refused-connection failure class driven through real Ash actions against a real

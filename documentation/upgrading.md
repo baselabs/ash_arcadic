@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 baselabs
+
+SPDX-License-Identifier: MIT
+-->
+
 # Upgrading
 
 AshArcadic follows [Semantic Versioning](https://semver.org). Within a major version, a release

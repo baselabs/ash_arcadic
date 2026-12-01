@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.EncodeDoc do
   @moduledoc false
   # A resource with a `:map` attribute — the vector for the JSON-encode leak: a raw

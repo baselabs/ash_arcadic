@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.Verifiers.ValidateDatabase do
   @moduledoc false
   # Validates the static `database` option (when present) is a valid ArcadeDB

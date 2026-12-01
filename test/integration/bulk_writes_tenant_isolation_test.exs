@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Integration.BulkWritesTenantIsolationTest do
   @moduledoc """
   Security (spec §9/§13): a fabricated cross-tenant attacker cannot bulk-update or bulk-destroy

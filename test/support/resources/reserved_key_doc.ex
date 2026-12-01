@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.ReservedKeyDoc do
   @moduledoc """
   Pathological fixture: the primary key is literally named `:set` and there is an

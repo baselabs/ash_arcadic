@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.SparseVectorIndex do
   @moduledoc """
   Sparse (learned-sparse / BM25-style) vector-index configuration declared in an

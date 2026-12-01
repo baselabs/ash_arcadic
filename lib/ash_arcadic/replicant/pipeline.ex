@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 # Compile-gated on the optional `replicant` dep (see AshArcadic.Replicant.Apply): this module
 # calls `Replicant.start_link/1` and the gated `Impl`, so it compiles only when `replicant` is
 # present. Keep the guard.

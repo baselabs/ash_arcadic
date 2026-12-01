@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.Verifiers.ValidateRelationshipFk do
   @moduledoc """
   Compile-verifier (build-blocking under `--warnings-as-errors`): a relationship's LOCAL join

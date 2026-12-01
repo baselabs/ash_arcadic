@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 baselabs
+
+SPDX-License-Identifier: MIT
+-->
+
 # Contributing to AshArcadic
 
 Thank you for your interest in contributing to AshArcadic!

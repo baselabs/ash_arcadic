@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.Verifiers.ValidateSensitive do
   @moduledoc """
   Compile-verifier for `arcade do sensitive [...] end` (build-blocking under

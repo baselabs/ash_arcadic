@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Errors.UnsupportedFilter do
   @moduledoc """
   Error for a filter operation AshArcadic cannot push down to Cypher. Carries ONLY

@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 baselabs
+
+SPDX-License-Identifier: MIT
+-->
+
 # ash_arcadic usage rules
 
 _An Ash DataLayer for ArcadeDB (native OpenCypher over HTTP)._

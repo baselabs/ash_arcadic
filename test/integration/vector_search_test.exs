@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Integration.VectorSearchTest do
   @moduledoc """
   Live isolation proof for dense vector search. The dataset is engineered so the GLOBAL top-k is

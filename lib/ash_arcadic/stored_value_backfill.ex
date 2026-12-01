@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.StoredValueBackfill do
   @moduledoc """
   Rewrites selected 1.5.0 properties to the 2.0.0 Ash storage format.

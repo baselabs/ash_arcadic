@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 baselabs
+
+SPDX-License-Identifier: MIT
+-->
+
 # Telemetry reference
 
 AshArcadic emits standard `:telemetry` events for every data-layer operation.

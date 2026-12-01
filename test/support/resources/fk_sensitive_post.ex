@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.FkSensitivePost do
   @moduledoc false
   # :author_id is a SENSITIVE :binary FK, declared with NO belongs_to back — so ValidateRelationshipFk

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.Verifiers.ValidateEdgeTest do
   use ExUnit.Case, async: true
   # Spark emits verifier failures as diagnostics; Spark.Test collects them from

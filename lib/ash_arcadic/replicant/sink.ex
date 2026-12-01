@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.ReplicantSink do
   @moduledoc """
   `use AshArcadic.ReplicantSink, domains: [...], checkpoint_resource: MyGraph.Checkpoint,

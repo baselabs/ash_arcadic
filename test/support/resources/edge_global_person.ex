@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.EdgeGlobalPerson do
   @moduledoc false
   # GLOBAL (non-multitenant) source whose edges point at an `:attribute`-multitenant

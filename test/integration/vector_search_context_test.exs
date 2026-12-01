@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Integration.VectorSearchContextTest do
   @moduledoc """
   F1 coverage: the `:context` (database-per-tenant) vector scope branch. Each tenant is a physical

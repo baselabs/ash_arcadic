@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.RelTag do
   @moduledoc false
   # m2m endpoint for the Slice-5 Task-5 many_to_many matrix. :attribute multitenancy; NO sensitive

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.RelPlainAuthor do
   @moduledoc false
   # NON-policy variant of RelAuthor: no authorizers, so a source-on-related filter to it is

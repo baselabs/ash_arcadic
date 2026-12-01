@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.RelPostTag do
   @moduledoc false
   # m2m JOIN resource for RelPost <-> RelTag. Property-FK join (`:attribute` strategy, no edges).

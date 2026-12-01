@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Replicant.Telemetry do
   @moduledoc false
   # Value-free telemetry for AshArcadic.Replicant's CDC apply — mirrors

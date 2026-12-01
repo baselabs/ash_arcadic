@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Errors.QueryFailed do
   @moduledoc "Error for failed queries/reads/destroys. Carries only query label + structural reason."
   use Splode.Error, fields: [:query, :reason], class: :invalid

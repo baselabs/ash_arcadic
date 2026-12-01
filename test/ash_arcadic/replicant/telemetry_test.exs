@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 if Code.ensure_loaded?(Replicant.Sink) do
   defmodule AshArcadic.Replicant.TelemetryUnitTest do
     @moduledoc false

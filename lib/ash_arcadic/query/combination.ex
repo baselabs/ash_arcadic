@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Query.Combination do
   @moduledoc false
   # `combination_of` support for AshArcadic. `native?/1` selects native UNION/UNION ALL push-down

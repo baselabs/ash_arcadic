@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.RelCtxAuthor do
   @moduledoc false
   # :context variant of RelAuthor — for the strategy-pair matrix only (no field policy).

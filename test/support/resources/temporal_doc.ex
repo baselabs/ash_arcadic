@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.TemporalDoc do
   @moduledoc """
   Slice 11 temporal-comparison test resource. ArcadeDB auto-coerces stored ISO8601 datetime/time

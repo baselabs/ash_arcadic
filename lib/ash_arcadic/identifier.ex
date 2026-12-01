@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Identifier do
   @moduledoc """
   Identifier validation for values AshArcadic interpolates into Cypher or a

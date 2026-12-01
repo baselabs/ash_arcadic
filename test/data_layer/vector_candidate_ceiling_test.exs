@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.VectorCandidateCeilingTest do
   @moduledoc """
   The `max_vector_candidates` fail-closed ceiling (R13 probe-verification — the knob had NO

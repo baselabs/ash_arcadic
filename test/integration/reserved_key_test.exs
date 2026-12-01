@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Integration.ReservedKeyTest do
   @moduledoc """
   A resource whose primary key / attribute is literally named `:set` or `:all` must not

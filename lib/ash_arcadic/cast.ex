@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Cast do
   @moduledoc """
   Value serialization and flat-JSON-row decode for the ArcadeDB wire.

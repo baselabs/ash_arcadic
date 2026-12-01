@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.ClientSeamFailureTest do
   @moduledoc """
   Failure modes of the HOST-supplied `AshArcadic.Client` seam (carried item R9):

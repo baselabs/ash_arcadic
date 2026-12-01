@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Edge do
   @moduledoc """
   Edge configuration for an ArcadeDB relationship declared in an `arcade do … end`

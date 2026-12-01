@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.CalcRelAuthzTest do
   @moduledoc """
   Closeout security tripwire (Slice-7): a relationship-path expression calc on the LOAD path must

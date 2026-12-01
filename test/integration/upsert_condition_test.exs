@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Integration.UpsertConditionTest do
   @moduledoc """
   `upsert_condition` support (S9P2 backlog CV-1 — previously the condition was SILENTLY IGNORED:

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Errors.TransactionConflict do
   @moduledoc """
   An ArcadeDB MVCC conflict. Retry the entire Ash transaction with a fresh read.

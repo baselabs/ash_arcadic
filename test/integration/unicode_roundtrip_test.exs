@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Integration.UnicodeRoundtripTest do
   @moduledoc """
   Non-ASCII and escaping round-trips through the LIVE engine — write → ArcadeDB →

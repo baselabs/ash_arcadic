@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.KeysetCtxDoc do
   @moduledoc """
   Slice 11 keyset test resource with `:context` (physical DB-per-tenant) multitenancy — the `:context`

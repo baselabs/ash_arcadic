@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Query.Expression do
   @moduledoc """
   Translates an Ash value-expression (an expression calculation's body, or a compound

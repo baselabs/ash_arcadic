@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.RelMixedCtxPost do
   @moduledoc false
   # Mixed strategy-pair matrix (:context source → :attribute destination). A :context-multitenant

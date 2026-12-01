@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.TestURL do
   @moduledoc false
   # ARCADIC_TEST_URL, userinfo-stripped. Credentials ride ARCADIC_TEST_PASSWORD +

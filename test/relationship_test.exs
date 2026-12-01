@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.RelationshipTest do
   use ExUnit.Case, async: true
   # Spark emits verifier failures as diagnostics (NOT a raised exception the caller

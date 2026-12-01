@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.Verifiers.ValidateSparseVectorIndex do
   @moduledoc """
   Compile-verifier for `arcade do sparse_vector_index … end` (build-blocking under

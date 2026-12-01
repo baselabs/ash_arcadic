@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.FkSensitiveAuthor do
   @moduledoc false
   # CV-3 residual fixture: a has_many whose destination_attribute (:author_id, on the POST) is

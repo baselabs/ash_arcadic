@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.VectorSearchTest do
   @moduledoc """
   DB-free unit coverage of the vector dispatch head's fail-closed decisions. The scoped/global

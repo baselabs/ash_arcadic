@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Integration.BulkWritesStreamFallbackTest do
   @moduledoc """
   Evidence for spec §1: query-scoped bulk update/destroy ALREADY work via Ash's

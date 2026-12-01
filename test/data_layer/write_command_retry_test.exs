@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.WriteCommandRetryTest do
   @moduledoc """
   Unit tests for the MVCC autocommit write-retry loop (`write_command/3` →

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.VectorIndex do
   @moduledoc """
   Dense vector-index configuration declared in an `arcade do … end` block. The

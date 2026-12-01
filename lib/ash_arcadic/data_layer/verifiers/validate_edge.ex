@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.Verifiers.ValidateEdge do
   @moduledoc """
   Build-blocking compile verifier: an `edge`'s `label` or any `properties` key that

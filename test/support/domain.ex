@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.Domain do
   @moduledoc false
   use Ash.Domain, validate_config_inclusion?: false

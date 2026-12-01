@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.MixProject do
   use Mix.Project
 
@@ -66,9 +70,11 @@ defmodule AshArcadic.MixProject do
       {:simple_sat, "~> 0.1"},
 
       # Dev/Test
-      {:ex_doc, "~> 0.31", only: :dev, runtime: false},
+      {:ex_doc, "~> 0.31", only: [:dev, :test], runtime: false},
+      {:ex_check, "~> 0.16", only: [:dev, :test], runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
+      {:sobelow, ">= 0.0.0", only: [:dev, :test], runtime: false},
       {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false},
       # Build-time only: powers `mix spark.cheat_sheets` (DSL doc generation). Optional dep of
       # spark; never a runtime dep of the published library.
@@ -80,7 +86,7 @@ defmodule AshArcadic.MixProject do
     [
       maintainers: ["rjpalermo"],
       files:
-        ~w(lib .formatter.exs mix.exs README* LICENSE* CHANGELOG* SECURITY.md CODE_OF_CONDUCT.md CONTRIBUTING.md usage-rules.md documentation livebooks),
+        ~w(lib .formatter.exs mix.exs README* LICENSE LICENSES CHANGELOG* SECURITY.md CODE_OF_CONDUCT.md CONTRIBUTING.md usage-rules.md documentation livebooks),
       licenses: ["MIT"],
       links: %{
         "GitHub" => @source_url,
@@ -125,6 +131,8 @@ defmodule AshArcadic.MixProject do
   defp aliases do
     [
       quality: ["format --check-formatted", "credo --strict", "dialyzer"],
+      credo: "credo --strict",
+      sobelow: "sobelow --skip",
       audit: ["deps.unlock --check-unused", "hex.audit", "deps.audit"],
       # Regenerate the `arcade do … end` / `replicant do … end` DSL cheat sheets before
       # building docs so hexdocs always ships the current DSL reference.

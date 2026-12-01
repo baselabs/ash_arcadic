@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.CastCanonicalJsonTest do
   @moduledoc false
   # Unit pins for the canonical-JSON :map representation (the 26.10 openCypher

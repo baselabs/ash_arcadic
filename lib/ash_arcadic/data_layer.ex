@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer do
   @moduledoc """
   Ash `DataLayer` for ArcadeDB — the "ash_postgres of ArcadeDB". Executes through

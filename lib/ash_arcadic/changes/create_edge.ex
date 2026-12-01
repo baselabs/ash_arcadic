@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Changes.CreateEdge do
   @moduledoc """
   Ash change that persists a graph edge from the action's record to a destination

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Replicant do
   @moduledoc """
   Spark resource extension marking a host `AshArcadic.DataLayer` graph resource

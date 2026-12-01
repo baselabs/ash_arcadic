@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.AggregateDestTypesTest do
   @moduledoc """
   Regression: a traversal aggregate folds DESTINATION records (Traverse Read B), so the storage-type

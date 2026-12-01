@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 baselabs
+
+SPDX-License-Identifier: MIT
+-->
+
 # AshArcadic — AI Agent & Contributor Guide
 
 How to work effectively in this repo. This file is the *how* and is

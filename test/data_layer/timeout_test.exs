@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.TimeoutTest do
   @moduledoc """
   The timeout surface (carried item R10): the three-layer receive-timeout model —

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Multitenancy do
   @moduledoc """
   Resolves the ArcadeDB **database name** for a `:context`-multitenant resource +

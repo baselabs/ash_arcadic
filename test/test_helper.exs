@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 exclude = if System.get_env("ARCADIC_TEST_URL"), do: [], else: [:integration]
 
 if Code.ensure_loaded?(Replicant.Sink) do

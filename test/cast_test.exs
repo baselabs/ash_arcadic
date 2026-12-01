@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.CastTest do
   use ExUnit.Case, async: true
   alias AshArcadic.Cast

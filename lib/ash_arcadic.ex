@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic do
   @moduledoc """
   Ash Framework integration for [ArcadeDB](https://arcadedb.com).

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.TraversalAggregate do
   @moduledoc """
   Post-authorization Elixir fold for traversal aggregates (Slice 4). Folds a source's

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.FlakyCommandTransport do
   @moduledoc false
   # Command-path fault injection for unit tests — the transport seam Arcadic.Transport's

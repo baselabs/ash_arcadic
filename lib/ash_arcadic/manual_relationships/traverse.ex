@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.ManualRelationships.Traverse do
   @moduledoc """
   Bounded variable-length graph traversal as an Ash manual relationship.

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Integration.EdgeDestTenantTest do
   @moduledoc """
   Destination-only `:attribute` multitenancy on edge writes (the 2026-10-16 review fix):

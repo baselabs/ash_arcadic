@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Integration.ConcurrentBulkTest do
   @moduledoc """
   Slice 11 cross-vendor F1, fixed at the arcadic layer: every write command rides ArcadeDB's

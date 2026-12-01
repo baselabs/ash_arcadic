@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Integration.DestroyEdgeTest do
   use AshArcadic.Test.IntegrationCase
   alias AshArcadic.Test.EdgeDestroyPerson

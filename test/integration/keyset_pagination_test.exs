@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Integration.KeysetPaginationTest do
   @moduledoc """
   Slice 11 Workstream 1 (keyset pagination). ash_arcadic advertises `can?(:keyset)` AND implements

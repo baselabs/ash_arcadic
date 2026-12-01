@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 name: Canary (ArcadeDB latest)
 
 # Drift tripwire. CI's live suite runs a digest-pinned ArcadeDB so a landing's verdict is

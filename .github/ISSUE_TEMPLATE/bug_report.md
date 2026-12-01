@@ -6,6 +6,12 @@ labels: bug
 assignees: ""
 ---
 
+<!--
+SPDX-FileCopyrightText: 2026 baselabs
+
+SPDX-License-Identifier: MIT
+-->
+
 **Versions**
 
 * ash_arcadic:

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.StubTransport do
   @moduledoc false
   # A no-server `arcadic` transport for unit tests. `Arcadic.Transaction.begin/2` calls

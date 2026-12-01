@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Integration.ConnectionFailureRedactionTest do
   @moduledoc """
   The credential-failure and non-MVCC 5xx classes driven through real Ash actions

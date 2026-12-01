@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.VectorMockDoc do
   @moduledoc false
   # Non-multitenant vector resource on MockClient — lets DB-free unit tests reach the

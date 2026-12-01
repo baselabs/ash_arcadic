@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Client do
   @moduledoc """
   A host module that supplies the `Arcadic.Conn` a resource's data layer executes

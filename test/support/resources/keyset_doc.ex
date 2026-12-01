@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.KeysetDoc do
   @moduledoc """
   Slice 11 keyset-pagination test resource (:attribute tenancy). Its read action advertises

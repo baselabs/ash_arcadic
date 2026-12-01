@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Integration.AsyncEngineTest do
   @moduledoc """
   Slice 11 Workstream 3 (spec §5.3): `:async_engine` is advertised so Ash runs INDEPENDENT

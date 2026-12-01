@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Transaction do
   @moduledoc false
   # Owner-process-only transaction state for the AshArcadic data layer. The marker and a

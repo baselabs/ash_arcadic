@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.ReadEncodeDoc do
   @moduledoc """
   Slice 11 read-path encode-gate test resource (LIVE client, `:map` attribute). A non-UTF8 binary

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Telemetry do
   @moduledoc false
   # Value-free span wrapper for AshArcadic data-layer operations. Owns the

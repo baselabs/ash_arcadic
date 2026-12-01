@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Query.Write do
   @moduledoc """
   Builds the Cypher `SET` clause for a query-scoped bulk write (`update_query`) and for the

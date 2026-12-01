@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.VectorPlainDoc do
   @moduledoc false
   # Non-multitenant — vector search runs globally (no tenancy to enforce). Exercises the

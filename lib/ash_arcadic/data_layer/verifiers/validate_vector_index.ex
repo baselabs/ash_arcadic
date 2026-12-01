@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.Verifiers.ValidateVectorIndex do
   @moduledoc """
   Compile-verifier for `arcade do vector_index … end` (build-blocking under

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Integration.VectorSearchSparseHybridTest do
   @moduledoc """
   Live isolation coverage for sparse, full-text and hybrid search. The self-injected candidate set

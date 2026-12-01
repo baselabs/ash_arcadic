@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.Verifiers.ValidateSkip do
   @moduledoc """
   Compile-verifier: a primary-key attribute must not appear in `arcade do skip [...] end`.

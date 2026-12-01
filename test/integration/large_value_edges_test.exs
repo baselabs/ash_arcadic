@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Integration.LargeValueEdgesTest do
   @moduledoc """
   Large-value edges against the live wire (R7): multi-MB strings, multi-MB

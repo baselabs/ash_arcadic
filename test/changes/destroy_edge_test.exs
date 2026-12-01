@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Changes.DestroyEdgeTest do
   use ExUnit.Case, async: true
   alias AshArcadic.Changes.DestroyEdge

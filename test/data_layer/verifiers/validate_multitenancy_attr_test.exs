@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.Verifiers.ValidateMultitenancyAttrTest do
   use ExUnit.Case, async: true
   import Spark.Test, only: [assert_dsl_error: 2, refute_dsl_errors: 1]

@@ -6,6 +6,12 @@ labels: enhancement
 assignees: ""
 ---
 
+<!--
+SPDX-FileCopyrightText: 2026 baselabs
+
+SPDX-License-Identifier: MIT
+-->
+
 **The capability you want**
 
 What should the data layer (or the `AshArcadic.Replicant` CDC sink) do that it

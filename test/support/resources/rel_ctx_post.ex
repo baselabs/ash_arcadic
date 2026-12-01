@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Test.RelCtxPost do
   @moduledoc false
   # :context variant of RelPost — for the strategy-pair matrix only (no field policy).

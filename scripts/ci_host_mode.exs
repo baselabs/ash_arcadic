@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 # Selects the dependency tree a consumer on this Elixir can run, before anything compiles.
 #
 # Run as `elixir scripts/ci_host_mode.exs` after `mix deps.get --check-locked`, with MIX_ENV

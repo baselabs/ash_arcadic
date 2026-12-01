@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.DataLayer.Verifiers.ValidateMultitenancyAttr do
   @moduledoc """
   Compile-verifier for `:attribute` multitenancy. Two fail-open holes turned into

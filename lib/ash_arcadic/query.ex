@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 baselabs
+#
+# SPDX-License-Identifier: MIT
+
 defmodule AshArcadic.Query do
   @moduledoc """
   Query structure for AshArcadic. Accumulates filters/sort/limit/offset; compiled

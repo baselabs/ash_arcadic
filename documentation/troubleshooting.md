@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 baselabs
+
+SPDX-License-Identifier: MIT
+-->
+
 # Troubleshooting
 
 A catalog of the errors and sharp edges a host actually hits, each with its
