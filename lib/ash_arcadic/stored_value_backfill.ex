@@ -313,7 +313,7 @@ defmodule AshArcadic.StoredValueBackfill do
   end
 
   defp read_page(conn, statement, params, batch_size) do
-    case DataLayer.gated_query(conn, statement, params) do
+    case DataLayer.query_rows(conn, statement, params) do
       {:ok, rows} when is_list(rows) and length(rows) <= batch_size -> {:ok, rows}
       {:ok, _} -> {:error, :invalid_response}
       {:error, _} -> {:error, :read_failed}

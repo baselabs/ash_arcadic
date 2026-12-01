@@ -46,6 +46,8 @@ _An Ash DataLayer for ArcadeDB (native OpenCypher over HTTP)._
   app-side. The write path
   **pre-checks and fails closed** with a value-free error naming the attribute,
   rather than letting the JSON encoder raise with the bytes in the message.
+  HTTP reads use Arcadic's parameter validation before sending a request.
+  Lock reads check parameters before opening a transaction session.
   When upgrading from 1.5.0, follow the [stored value migration](documentation/upgrading.md#stored-attribute-values)
   for properties whose encoding changed.
 - **Size limits (ArcadeDB 26.x, probe-verified on 26.8.1 and 26.10.2).** Multi-MB

@@ -382,8 +382,7 @@ defmodule AshArcadic.ManualRelationships.Traverse do
          {:ok, conn} <- resolve_conn(source, database, context),
          src_pkey = Ash.Resource.Info.primary_key(source),
          src_types = Info.attribute_types(source),
-         ids = records |> Enum.map(&encode_id(&1, source, src_pkey, src_types)) |> Enum.uniq(),
-         :ok <- check_ids_encodable(ids) do
+         ids = records |> Enum.map(&encode_id(&1, source, src_pkey, src_types)) |> Enum.uniq() do
       spec = %{
         direction: direction,
         edge_label: edge_label,
@@ -402,13 +401,7 @@ defmodule AshArcadic.ManualRelationships.Traverse do
 
       {cypher, params} = build_traverse(spec)
 
-      # Value-free read encode-gate (F2), shared with the flat/aggregate/combination read sites via
-      # DataLayer.gated_query/3. The $ids are already checked at check_ids_encodable/1 above; this
-      # backstops the FULL params map ($tenant included) before the wire — a non-encodable value
-      # returns a value-free %QueryFailed{}, never the wire-level encode failure it would
-      # otherwise become (a byte-echoing `Jason.EncodeError` raise on arcadic 1.1; a generic
-      # typed `:invalid_params` on >= 1.2).
-      case DataLayer.gated_query(conn, cypher, params) do
+      case DataLayer.query_rows(conn, cypher, params) do
         {:ok, rows} ->
           reach_spec = %{
             src_pkey: src_pkey,
@@ -429,11 +422,8 @@ defmodule AshArcadic.ManualRelationships.Traverse do
              per_source_offset
            ), length(rows)}
 
-        {:error, %QueryFailed{} = gate_error} ->
-          {{:error, gate_error}, 0}
-
         {:error, error} ->
-          {DataLayer.read_request_error("ArcadeDB traversal", error), 0}
+          {read_error(error, ids), 0}
       end
     else
       {:error, :tenant_required} ->
@@ -591,8 +581,7 @@ defmodule AshArcadic.ManualRelationships.Traverse do
   # the param matches the STORED form (binary→base64, date/decimal→string). Scalar PKs
   # are JSON-safe after this; a :map/:array PK nesting a raw binary, or a :string PK
   # holding invalid UTF-8, is NOT (serialize_value base64s only TOP-LEVEL binary-storage
-  # values) — `check_ids_encodable/1` is the fail-closed backstop before the wire. The
-  # RETURN side coerces back via Cast.load_value.
+  # values) and is refused by the read transport. Returned IDs load through the Ash type.
   defp encode_id(record, resource, src_pkey, src_types) do
     Map.new(src_pkey, fn field ->
       {Info.property_name(resource, field),
@@ -600,16 +589,15 @@ defmodule AshArcadic.ManualRelationships.Traverse do
     end)
   end
 
-  # Fail closed value-free if any serialized $ids value is not JSON-encodable — without
-  # this, the failure surfaces only at the wire (a byte-echoing `Jason.EncodeError` raise
-  # on arcadic 1.1 — AGENTS.md Rule 4; a generic typed `:invalid_params` on >= 1.2).
-  # Mirrors the write path's `encode_check`.
-  defp check_ids_encodable(ids) do
+  # Diagnose the PK field only after an encoding failure.
+  defp read_error(%{reason: :invalid_params} = error, ids) do
     case first_unencodable_id_field(ids) do
-      nil -> :ok
-      field -> {:error, {:unencodable_id, field}}
+      nil -> DataLayer.read_request_error("ArcadeDB traversal", error)
+      field -> {:error, traverse_error({:unencodable_id, field})}
     end
   end
+
+  defp read_error(error, _ids), do: DataLayer.read_request_error("ArcadeDB traversal", error)
 
   @doc false
   # First $ids PK-FIELD name whose serialized value is not JSON-encodable, or nil.

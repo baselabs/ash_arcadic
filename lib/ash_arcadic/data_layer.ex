@@ -870,32 +870,38 @@ defmodule AshArcadic.DataLayer do
   end
 
   defp do_run_query(%AshArcadic.Query{aggregates: aggs} = query, resource) do
-    case read_conn(query, resource) do
-      {:ok, conn} ->
-        {cypher, params} = AshArcadic.Query.to_cypher(query)
+    {cypher, params} = AshArcadic.Query.to_cypher(query)
 
-        case gated_query(conn, cypher, params) do
-          {:ok, rows} ->
-            records = decode_records(resource, rows)
-            attach_computed(records, aggs, query, resource)
+    with :ok <- check_before_lock(query, params),
+         {:ok, conn} <- read_conn(query, resource) do
+      case query_rows(conn, cypher, params) do
+        {:ok, rows} ->
+          records = decode_records(resource, rows)
+          attach_computed(records, aggs, query, resource)
 
-          {:error, %QueryFailed{} = gate_error} ->
-            {:error, gate_error}
-
-          {:error, error} ->
-            read_request_error("ArcadeDB read query", error)
-        end
-
+        {:error, error} ->
+          read_request_error("ArcadeDB read query", error)
+      end
+    else
       {:error, :tenant_required} ->
         tenant_required(resource)
 
       {:error, :transaction_begin_failed} ->
         transaction_begin_failure()
 
+      {:error, %QueryFailed{}} = error ->
+        error
+
       {:error, reason} ->
         {:error, read_query_error(read_conn_error_reason(reason))}
     end
   end
+
+  # A lock read can open a session. Reject invalid parameters before the session begins.
+  defp check_before_lock(%AshArcadic.Query{lock: :for_update}, params),
+    do: read_encode_gate(params)
+
+  defp check_before_lock(_query, _params), do: :ok
 
   # === Ranked search (dense, sparse, full-text, hybrid) ===
 
@@ -1081,7 +1087,7 @@ defmodule AshArcadic.DataLayer do
   defp vector_candidate_search(conn, query, type, vs, tenant_pred) do
     {cypher, params} = AshArcadic.Query.candidate_rid_cypher(query, tenant_pred)
 
-    case gated_query(conn, cypher, params) do
+    case query_rows(conn, cypher, params) do
       {:ok, rows} ->
         rids = rows |> Enum.map(&Map.get(&1, "@rid")) |> Enum.reject(&is_nil/1)
 
@@ -1102,9 +1108,6 @@ defmodule AshArcadic.DataLayer do
           true ->
             run_vector_kind(conn, query.resource, type, vs, filter: rids)
         end
-
-      {:error, %QueryFailed{} = gate_error} ->
-        {:error, gate_error}
 
       {:error, error} ->
         read_request_error("ArcadeDB vector search", error)
@@ -1289,7 +1292,7 @@ defmodule AshArcadic.DataLayer do
     {cypher, params} = AshArcadic.Query.candidate_rid_cypher(query, extra)
 
     with true <- Enum.all?(rids, &is_binary/1),
-         {:ok, vertices} <- gated_query(conn, cypher, params) do
+         {:ok, vertices} <- query_rows(conn, cypher, params) do
       by_rid = Map.new(vertices, &{Map.get(&1, "@rid"), &1})
       ranked = for %{"@rid" => rid} = rank <- rows, vertex = by_rid[rid], do: {vertex, rank}
       {:ok, ranked}
@@ -1386,12 +1389,9 @@ defmodule AshArcadic.DataLayer do
   defp run_native_combination(conn, query, resource) do
     {cypher, params} = AshArcadic.Query.to_cypher(query)
 
-    case gated_query(conn, cypher, params) do
+    case query_rows(conn, cypher, params) do
       {:ok, rows} ->
         {:ok, decode_records(resource, rows)}
-
-      {:error, %QueryFailed{} = gate_error} ->
-        {:error, gate_error}
 
       {:error, error} ->
         read_request_error("ArcadeDB combination query", error)
@@ -1443,12 +1443,9 @@ defmodule AshArcadic.DataLayer do
 
     {cypher, params} = AshArcadic.Query.to_cypher(branch2)
 
-    case gated_query(conn, cypher, params) do
+    case query_rows(conn, cypher, params) do
       {:ok, rows} ->
         {:ok, decode_records(resource, rows)}
-
-      {:error, %QueryFailed{} = gate_error} ->
-        {:error, gate_error}
 
       {:error, error} ->
         read_request_error("ArcadeDB combination query", error)
@@ -1998,12 +1995,9 @@ defmodule AshArcadic.DataLayer do
   defp validate_agg_sort(_agg, _resource), do: :ok
 
   defp run_aggregate_statement(conn, cypher, params, agg, attr_types) do
-    case gated_query(conn, cypher, params) do
+    case query_rows(conn, cypher, params) do
       {:ok, rows} ->
         {:ok, AshArcadic.Aggregate.decode(rows, agg, attr_types)}
-
-      {:error, %QueryFailed{} = gate_error} ->
-        {:error, gate_error}
 
       {:error, error} ->
         read_request_error("ArcadeDB aggregate query", error)
@@ -2657,7 +2651,7 @@ defmodule AshArcadic.DataLayer do
   defp conditional_upsert_miss(resource, spec) do
     probe = "MATCH (n:#{spec.label} #{spec.match_pattern}) RETURN n"
 
-    case gated_query(spec.conn, probe, spec.match_params) do
+    case query_rows(spec.conn, probe, spec.match_params) do
       {:ok, [row]} ->
         {:ok, Ash.Resource.put_metadata(decode_upsert_row(resource, row), :upsert_skipped, true)}
 
@@ -2671,9 +2665,6 @@ defmodule AshArcadic.DataLayer do
 
       {:ok, rows} ->
         duplicate_upsert_rows(rows)
-
-      {:error, %QueryFailed{} = gate_error} ->
-        {:error, gate_error}
 
       {:error, error} ->
         write_request_error("ArcadeDB upsert", error)
@@ -3565,13 +3556,13 @@ defmodule AshArcadic.DataLayer do
       "or use a :binary-typed attribute)"
   end
 
-  # The shared read wire helper (F2): value-free encode-gate the READ params, then run the query.
-  # Wired at EVERY read `Arcadic.query(conn, cypher, params)` site (5 in this module + traverse.ex).
-  # Returns `{:ok, rows}` | `{:error, %QueryFailed{}}` (the gate — a non-encodable param, value-free)
-  # | `{:error, raw}` (an arcadic/db error the CALLER redacts). The two error shapes are distinct: the
-  # gate's %QueryFailed{} is ash_arcadic's own struct, never what Arcadic.query returns — so each site
-  # passes the gate error through and redacts only the raw db error.
-  def gated_query(conn, cypher, params) do
+  @doc false
+  # HTTP handles invalid JSON parameters before sending the request.
+  def query_rows(%Arcadic.Conn{transport: Arcadic.Transport.HTTP} = conn, cypher, params) do
+    conn |> Arcadic.query(cypher, params) |> Transaction.reject_conflict(conn)
+  end
+
+  def query_rows(conn, cypher, params) do
     with :ok <- read_encode_gate(params) do
       conn |> Arcadic.query(cypher, params) |> Transaction.reject_conflict(conn)
     end
@@ -3652,13 +3643,6 @@ defmodule AshArcadic.DataLayer do
   end
 
   # Value-free encode gate for READ params (build_where/to_cypher-derived, so caller-poisonable). A
-  # non-UTF8 binary nested in a `:map`/`:list` filter literal is not base64'd by serialize_value →
-  # reaches the wire, where arcadic >= 1.2 answers a typed value-free `:invalid_params` error
-  # (arcadic 1.1 raised `Jason.EncodeError` with the bytes in its message — AGENTS.md Rule 4). This
-  # catches it BEFORE the wire, so the failure names its class positionally instead of a generic
-  # transport error after a wasted round trip. Read params are POSITIONAL ($paramN), so the reason
-  # names the failure CLASS, never an attribute or value (encode_error_reason/1's "attribute $paramN…"
-  # would be value-free but semantically wrong for a read).
   defp read_encode_gate(params) do
     case encode_check(params) do
       :ok ->
@@ -3913,27 +3897,21 @@ defmodule AshArcadic.DataLayer do
     do: if(combination_in_memory?(combos), do: :in_memory, else: :native)
 
   @doc false
-  # Maps an arcadic error to a value-free structural reason. We interpolate `reason`
-  # ONLY under a `when is_atom(reason)` guard — the atom is guard-ENFORCED here, not
-  # trusted from the annotation. Both structs annotate `reason :: atom()`, but that is
-  # UNENFORCED: arcadic's HTTP transport passes the underlying Req/Mint reason through
-  # verbatim (`Arcadic.Transport.HTTP`'s result handling), and
-  # Mint's reason type is term() — a tuple/charlist/string reason can reach here and
-  # embed a host or value. Any non-atom reason (on EITHER struct) falls through to the
-  # static catch-all — fail CLOSED — which NEVER interpolates or inspects the term
-  # (String.Chars on a tuple would raise a value-carrying Protocol.UndefinedError; see
-  # the redaction-fail-path memory). Callers pass the result as the `reason:` of a
-  # Query/Create/UpdateFailed, which `inspect`s it — a structural string stays
-  # value-free through that inspect.
-  @doc false
+  def read_request_error(_operation, %QueryFailed{} = error), do: {:error, error}
+
   def read_request_error(operation, %Arcadic.Error{reason: :invalid_params}) do
     {:error,
-     QueryFailed.exception(query: operation, reason: "query parameters cannot be encoded")}
+     QueryFailed.exception(
+       query: operation,
+       reason: "invalid_params: " <> read_encode_error_reason()
+     )}
   end
 
   def read_request_error(operation, error), do: backend_failure(operation, redact_db_error(error))
 
   @doc false
+  def write_request_error(_operation, %QueryFailed{} = error), do: {:error, error}
+
   def write_request_error(_operation, %Arcadic.Error{reason: reason} = error)
       when reason in [:invalid_params, :duplicate_key] do
     {:error, Ash.Error.Changes.InvalidChanges.exception(message: redact_db_error(error))}
@@ -3945,6 +3923,8 @@ defmodule AshArcadic.DataLayer do
   def backend_failure(operation, reason),
     do: {:error, BackendFailed.exception(operation: operation, reason: reason)}
 
+  @doc false
+  # The driver may carry a term as the reason. Render only a structural atom.
   def redact_db_error(%Arcadic.Error{reason: reason}) when is_atom(reason),
     do: "ArcadeDB error (#{reason})"
 

@@ -27,6 +27,30 @@ defmodule AshArcadic.DataLayer.EncodeGateTest do
     not String.contains?(msg, "255") and not String.contains?(msg, "0xFF")
   end
 
+  test "ordinary HTTP queries use Arcadic's typed parameter validation" do
+    conn = AshArcadic.Test.MockClient.conn()
+
+    assert {:error, %Arcadic.Error{reason: :invalid_params} = error} =
+             DL.query_rows(conn, "RETURN $p", %{"p" => @poison})
+
+    assert value_free?(Exception.message(error))
+  end
+
+  test "a lock query rejects unencodable parameters before opening a transaction session" do
+    query = %AshArcadic.Query{
+      resource: EncodeDoc,
+      label: :EncodeDoc,
+      lock: :for_update,
+      params: %{"poison" => @poison}
+    }
+
+    assert {:ok, {:error, %AshArcadic.Errors.QueryFailed{} = error}} =
+             DL.transaction(EncodeDoc, fn -> DL.run_query(query, EncodeDoc) end)
+
+    assert error.reason =~ "not JSON-encodable"
+    assert value_free?(error.reason)
+  end
+
   test "create fails closed value-free (no Jason raise, no bytes in the message)" do
     cs = %Ash.Changeset{resource: EncodeDoc, attributes: %{id: "e1", data: @poison}}
     assert {:error, %CreateFailed{} = err} = DL.create(EncodeDoc, cs)

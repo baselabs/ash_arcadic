@@ -97,10 +97,9 @@ JSON-wire-encodable (typically a raw non-UTF8 binary nested inside a `:map` /
 attribute (top-level binaries are handled).
 
 **`ArcadeDB error (invalid_params)`** — a value reached the transport that
-cannot be JSON-encoded (arcadic ≥ 1.2 answers this typed, value-free class at
-the wire). AshArcadic's own pre-wire gates usually name the offending attribute
-instead; seeing the generic class means a path the gates do not cover — report
-it. The message carries structure only, never the value.
+cannot be JSON-encoded. HTTP reads get this result from Arcadic before it sends
+the request. Writes that validate an attribute directly include its name. The
+message carries structure only.
 
 **A `:map` equality filter misses rows written by older ash_arcadic on an older
 server** — ≤1.1 stored `:map` attributes as embedded documents on ≤26.9

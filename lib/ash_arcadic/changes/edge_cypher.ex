@@ -233,7 +233,7 @@ defmodule AshArcadic.Changes.EdgeCypher do
   # in a `:map`/`:list` value (e.g. a non-sensitive `:map` property argument) would
   # otherwise surface only at the wire — a generic typed `:invalid_params` under
   # arcadic >= 1.2, a byte-echoing `Jason.EncodeError` raise on 1.1.
-  # Mirrors AshArcadic.DataLayer.encode_check + traverse.ex check_ids_encodable.
+  # Mirrors the data layer's write parameter check.
   def encode_gate(params) do
     Enum.find_value(params, :ok, fn {key, value} ->
       case Jason.encode(value) do

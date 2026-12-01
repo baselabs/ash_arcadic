@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   edge and action argument references when compiling a resource.
 - **Breaking:** Report ArcadeDB transport and stored-data failures as redacted
   `Ash.Error.Unknown` errors.
+- Let the HTTP transport encode ordinary read parameters once while retaining pre-session
+  validation for lock reads.
 - Adopt Ash's `mix check` tooling and REUSE licensing.
 
 ## [2.1.0] - 2026-11-29

@@ -4,15 +4,9 @@
 
 defmodule AshArcadic.Integration.ReadEncodeGateTest do
   @moduledoc """
-  Slice 11 Workstream 2 (adversarial F2): a non-UTF8 binary nested in a READ filter literal reaches
-  the wire ungated, where Req/Jason raises `Jason.EncodeError` with the offending bytes in its message
-  — a value leak (AGENTS.md Rule 4). `read_encode_gate/1` catches it value-free before EVERY read
-  `Arcadic.query(conn, cypher, params)` site: flat (data_layer.ex do_run_query), aggregate/count
-  (run_aggregate_statement), combination (run_native_combination / run_branch), traversal
-  (traverse.ex). The message names the failure CLASS, never a value.
-
-  Poison: a raw non-UTF8 binary NESTED in a `:map` value (top-level binaries are base64'd by
-  serialize_value; nested ones are not). The sentinel 0xFF renders as "255" / "0xFF" in a Jason raise.
+  Covers value-free failures from the HTTP encoder on every read path. The filter
+  literal contains a raw non-UTF8 binary nested in a map. Arcadic reports invalid
+  parameters before sending the request.
   """
   use AshArcadic.Test.IntegrationCase
   require Ash.Query
@@ -125,7 +119,7 @@ defmodule AshArcadic.Integration.ReadEncodeGateTest do
     assert_value_free(msg)
   end
 
-  test "traversal: a non-encodable tenant fails closed value-free (traverse.ex read gate at :402)" do
+  test "traversal rejects a non-encodable tenant without leaking it" do
     {:ok, p1} =
       TraverseAttrNode
       |> Ash.Changeset.for_create(:create, %{id: "p1", name: "P1"}, tenant: "org1")
@@ -142,8 +136,7 @@ defmodule AshArcadic.Integration.ReadEncodeGateTest do
       Arcadic.command!(admin, "MATCH (n:TravAttrNode) DETACH DELETE n")
     end)
 
-    # A non-UTF8 binary tenant reaches build_traverse's $tenant param; the read_encode_gate at
-    # traverse.ex catches it value-free before the wire (the $ids are already gated at :383).
+    # The non-UTF8 tenant reaches the transport as a bound parameter.
     msg = read_error_message(fn -> Ash.load(p1, :descendants, tenant: <<0xFF, 0x00, 0x42>>) end)
 
     assert_value_free(msg)
@@ -161,9 +154,7 @@ defmodule AshArcadic.Integration.ReadEncodeGateTest do
       Arcadic.command!(admin, "MATCH (n:VectorDoc) DETACH DELETE n")
     end)
 
-    # The caller filter (meta == poison) composes into candidate_rid_cypher's params (the same
-    # self-injection path the vector isolation tests exercise); the read_encode_gate at
-    # vector_candidate_search catches it value-free before the candidate query hits the wire.
+    # The caller's filter adds the malformed value to the candidate query's parameters.
     poison = @poison
 
     msg =
