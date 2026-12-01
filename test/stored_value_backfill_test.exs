@@ -126,6 +126,18 @@ defmodule AshArcadic.StoredValueBackfillTest do
     assert {:error, :source_required} = StoredValueBackfill.run(nil, [], source: "private-value")
   end
 
+  test "context validation accepts string keys and does not enumerate structs" do
+    source = fn _rid, _field -> :unknown end
+
+    for context <- [%{"route" => "canary"}, %Document{body: "canary"}] do
+      assert {:error, :invalid_resource} =
+               StoredValueBackfill.run(nil, [], context: context, source: source)
+    end
+
+    assert {:error, :invalid_options} =
+             StoredValueBackfill.run(nil, [], context: "canary", source: source)
+  end
+
   defp assert_conversion(spec, old, evidence, new) do
     assert {:ok, ^new} = StoredValueBackfill.convert(old, spec, evidence)
     assert :unchanged = StoredValueBackfill.convert(new, spec, evidence)

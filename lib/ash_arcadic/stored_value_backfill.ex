@@ -47,7 +47,7 @@ defmodule AshArcadic.StoredValueBackfill do
   @empty_counts %{scanned: 0, records: 0, properties: 0}
   @options Spark.Options.new!(
              tenant: [type: :any, default: nil],
-             context: [type: :map, default: %{}],
+             context: [type: {:custom, __MODULE__, :validate_context, []}, default: %{}],
              batch_size: [type: {:in, 1..@max_batch_size}, default: @default_batch_size],
              dry_run?: [type: :boolean, default: false],
              source: [type: {:fun, 2}, required: true]
@@ -116,6 +116,10 @@ defmodule AshArcadic.StoredValueBackfill do
       end)
     end
   end
+
+  @doc false
+  def validate_context(context) when is_map(context), do: {:ok, context}
+  def validate_context(_context), do: {:error, "context must be a map"}
 
   defp settings(opts) do
     with true <- Keyword.keyword?(opts),
