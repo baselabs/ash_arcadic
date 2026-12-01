@@ -14,6 +14,35 @@ if Code.ensure_loaded?(Replicant.Sink) do
     alias AshArcadic.Replicant.Apply
     alias AshArcadic.Replicant.Error
 
+    test "preserves a backend failure wrapped by Ash" do
+      {:error, failure} =
+        AshArcadic.DataLayer.backend_failure("ArcadeDB write", "ArcadeDB error")
+
+      wrapped = Ash.Error.Unknown.exception(errors: [failure])
+      assert Apply.boundary_error(wrapped) == failure
+    end
+
+    test "preserves only the static data-layer diagnostic in an invalid change" do
+      {:error, duplicate} =
+        AshArcadic.DataLayer.write_request_error(
+          "ArcadeDB write",
+          %Arcadic.Error{reason: :duplicate_key}
+        )
+
+      with_value = %{duplicate | value: "row-canary"}
+      wrapped = Ash.Error.Invalid.exception(errors: [with_value])
+
+      assert %Ash.Error.Changes.InvalidChanges{message: message, value: nil} =
+               Apply.boundary_error(wrapped)
+
+      assert message == duplicate.message
+      assert %{value: nil} = Apply.boundary_error(with_value)
+
+      unknown = Ash.Error.Changes.InvalidChanges.exception(message: "row-canary")
+      mixed = Ash.Error.Invalid.exception(errors: [duplicate, unknown])
+      assert %Error{reason: :sink_failed} = Apply.boundary_error(mixed)
+    end
+
     defmodule Thing do
       @moduledoc false
       use Ash.Resource,

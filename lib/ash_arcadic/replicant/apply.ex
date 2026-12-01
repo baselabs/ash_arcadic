@@ -374,31 +374,35 @@ if Code.ensure_loaded?(Replicant.Sink) do
     # The value-free boundary, SHARED by `apply_transaction/2` and the sink's snapshot callbacks
     # (`AshArcadic.Replicant.Sink.Impl`) — a single source of truth for a security-critical
     # boundary. Lets only PROVABLY value-free terms cross: our own `AshArcadic.Replicant.Error`
-    # (atoms only), and a bare structural `AshArcadic.Errors.*` data-layer error (value-free by
-    # AGENTS.md Rule 4). An `Ash.Error` CONTAINER carries the changeset/query (the source row) —
+    # (atoms only) and structural data-layer diagnostics (value-free by AGENTS.md Rule 4).
+    # An `Ash.Error` CONTAINER carries the changeset/query (the source row) —
     # value-BEARING — so it never passes through: if it wraps only bare value-free data-layer
     # errors, surface the first one (preserving the value-free diagnostic); otherwise, and for
     # ANY unrecognized term, fail closed to a static `:sink_failed` (never trust an unrecognized
     # error to be value-free).
     @spec boundary_error(term()) :: struct()
     def boundary_error(%Error{} = error), do: error
-    def boundary_error(%AshArcadic.Errors.BackendFailed{} = error), do: error
-    def boundary_error(%AshArcadic.Errors.CreateFailed{} = error), do: error
-    def boundary_error(%AshArcadic.Errors.UpdateFailed{} = error), do: error
-    def boundary_error(%AshArcadic.Errors.QueryFailed{} = error), do: error
-    def boundary_error(%AshArcadic.Errors.UnsupportedFilter{} = error), do: error
 
     def boundary_error(%{errors: [_ | _] = errors}) do
-      if Enum.all?(errors, &data_layer_value_free?/1), do: hd(errors), else: sink_failed()
+      sanitized = Enum.map(errors, &value_free_data_layer_error/1)
+      if Enum.any?(sanitized, &is_nil/1), do: sink_failed(), else: hd(sanitized)
     end
 
-    def boundary_error(_other), do: sink_failed()
+    def boundary_error(error), do: value_free_data_layer_error(error) || sink_failed()
 
-    defp data_layer_value_free?(%AshArcadic.Errors.CreateFailed{}), do: true
-    defp data_layer_value_free?(%AshArcadic.Errors.UpdateFailed{}), do: true
-    defp data_layer_value_free?(%AshArcadic.Errors.QueryFailed{}), do: true
-    defp data_layer_value_free?(%AshArcadic.Errors.UnsupportedFilter{}), do: true
-    defp data_layer_value_free?(_other), do: false
+    defp value_free_data_layer_error(%AshArcadic.Errors.BackendFailed{} = error), do: error
+    defp value_free_data_layer_error(%AshArcadic.Errors.CreateFailed{} = error), do: error
+    defp value_free_data_layer_error(%AshArcadic.Errors.UpdateFailed{} = error), do: error
+    defp value_free_data_layer_error(%AshArcadic.Errors.QueryFailed{} = error), do: error
+    defp value_free_data_layer_error(%AshArcadic.Errors.UnsupportedFilter{} = error), do: error
+
+    # InvalidChanges can carry application values. Preserve only the static
+    # diagnostics produced by DataLayer.write_request_error/2.
+    defp value_free_data_layer_error(%Ash.Error.Changes.InvalidChanges{message: message})
+         when message in ["ArcadeDB error (invalid_params)", "ArcadeDB error (duplicate_key)"],
+         do: %Ash.Error.Changes.InvalidChanges{message: message}
+
+    defp value_free_data_layer_error(_other), do: nil
 
     defp sink_failed, do: Error.exception(reason: :sink_failed)
 
