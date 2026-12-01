@@ -14,6 +14,6 @@
      command: "mix spark.formatter --check --extensions AshArcadic.DataLayer,AshArcadic.Replicant"},
     # The docs alias regenerates the cheat sheets, so check them before it can write.
     {:ex_doc, command: "mix docs --warnings-as-errors", deps: [:check_cheat_sheets]},
-    {:reuse, command: ["pipx", "run", "--spec", "reuse[charset-normalizer]", "reuse", "lint", "-q"]}
+    {:reuse, command: ["pipx", "run", "--spec", "reuse[charset-normalizer]==6.3.0", "reuse", "lint", "-q"]}
   ]
 ]

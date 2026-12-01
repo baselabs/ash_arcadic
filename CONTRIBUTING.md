@@ -29,6 +29,8 @@ cd ash_arcadic
 3. Push the work branch and confirm its quick workflow passes before opening a PR.
    GitHub CI runs `mix check` for the Ash quality checks. The qualification run also
    runs Dialyzer and the live test suite. Maintainers run checks and tests through CI.
+   Its REUSE check runs `pipx run --spec 'reuse[charset-normalizer]==6.3.0' reuse lint -q`;
+   the version is pinned in `.check.exs`, so change it there and here together.
 
 4. Update `CHANGELOG.md` under `[Unreleased]`.
 5. Open a Pull Request against `main`. A maintainer lands an accepted change through
