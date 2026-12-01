@@ -339,7 +339,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   integration redaction suite now drives the class through a read:
   `ArcadeDB error (unauthorized)`, value-free (no server text, no token).
 - **Test-suite URL normalization.** `ARCADIC_TEST_URL` is userinfo-stripped in
-  test support (`AshArcadic.Test.TestURL`): credentials ride
+  test support (`test/support/test_url.ex`): credentials ride
   `ARCADIC_TEST_PASSWORD` + the auth tuple. A userinfo URL previously
   defeated credential-override fixtures silently (URL creds win at the HTTP
   layer) and now raises at `Arcadic.connect/3` (arcadic 1.1.0 conflict
