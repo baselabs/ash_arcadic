@@ -437,7 +437,11 @@ defmodule AshArcadic.ManualRelationships.Traverse do
           {{:error, wrap_traverse_error(error)}, 0}
       end
     else
-      {:error, reason} -> {{:error, traverse_error(reason)}, 0}
+      {:error, :tenant_required} ->
+        {{:error, Ash.Error.Invalid.TenantRequired.exception(resource: source)}, 0}
+
+      {:error, reason} ->
+        {{:error, traverse_error(reason)}, 0}
     end
   end
 
@@ -530,10 +534,7 @@ defmodule AshArcadic.ManualRelationships.Traverse do
   # conn). Mirrors DataLayer.read_conn/2's database selection.
   def resolve_database(source, tenant) do
     if strategy(source) == :context do
-      case Ash.ToTenant.to_tenant(tenant, source) do
-        normalized when normalized in [nil, false, ""] -> {:error, :tenant_required}
-        normalized -> {:ok, Multitenancy.database_name(source, normalized)}
-      end
+      Multitenancy.resolve_database_name(source, Ash.ToTenant.to_tenant(tenant, source))
     else
       {:ok, Info.database(source)}
     end
@@ -628,9 +629,6 @@ defmodule AshArcadic.ManualRelationships.Traverse do
 
   # Value-free error for a fail-closed resolve. The atom is the ONLY thing named —
   # never a tenant-derived database, attr, or Cypher (AGENTS.md Rule 4).
-  defp traverse_error(:tenant_required),
-    do: QueryFailed.exception(query: "ArcadeDB traversal", reason: "multitenancy tenant required")
-
   defp traverse_error(:mixed_attribute),
     do:
       QueryFailed.exception(

@@ -146,8 +146,6 @@ defmodule AshArcadic.DataLayer.WriteResolutionTest do
   # drives the callback DIRECTLY with a blank to_tenant on the changeset — a fall-through to the base
   # database would be a silent cross-tenant write. It fails closed BEFORE any Arcadic.command
   # (write_conn_for_tenant returns {:error, :tenant_required}), so no live server is needed.
-  # Non-vacuity: the reason is the EXACT :tenant_required string — an incidental crash would raise, not
-  # return this value-free %UpdateFailed{}.
   test "update_many :context fails closed on a nil/blank tenant, value-free (DB-free backstop)" do
     for tenant <- [nil, ""] do
       # The representative changeset carries the (blank) to_tenant — update_many scopes by it, so the
@@ -161,12 +159,8 @@ defmodule AshArcadic.DataLayer.WriteResolutionTest do
         filter: nil
       }
 
-      assert {:error, %AshArcadic.Errors.UpdateFailed{} = err} =
+      assert {:error, %Ash.Error.Invalid.TenantRequired{resource: ContextRes}} =
                DL.update_many(ContextRes, [cs], %{tenant: tenant})
-
-      assert err.reason == "multitenancy tenant required for :context write"
-      # Value-free: the reason names no PK value, tenant name, or Cypher.
-      refute err.reason =~ "11111111"
     end
   end
 end

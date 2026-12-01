@@ -495,11 +495,10 @@ defmodule AshArcadic.DataLayer do
 
   @impl true
   def set_tenant(resource, %AshArcadic.Query{} = query, tenant) do
-    # Fires only for :context (Ash guards set_tenant by strategy). database_name/2
-    # raises value-free on a nil/blank/too-long/non-String.Chars identifier — a bad
-    # tenant NEVER resolves to a base database (fail-closed isolation).
-    {:ok,
-     %{query | database: AshArcadic.Multitenancy.database_name(resource, tenant), tenant: tenant}}
+    case AshArcadic.Multitenancy.resolve_database_name(resource, tenant) do
+      {:ok, database} -> {:ok, %{query | database: database, tenant: tenant}}
+      {:error, :tenant_required} -> tenant_required(resource)
+    end
   end
 
   @impl true
@@ -857,11 +856,7 @@ defmodule AshArcadic.DataLayer do
         run_combination(conn, query, resource)
 
       {:error, :tenant_required} ->
-        {:error,
-         QueryFailed.exception(
-           query: "ArcadeDB read query",
-           reason: "multitenancy tenant required for :context read"
-         )}
+        tenant_required(resource)
     end
   end
 
@@ -882,6 +877,9 @@ defmodule AshArcadic.DataLayer do
             {:error,
              QueryFailed.exception(query: "ArcadeDB read query", reason: redact_db_error(error))}
         end
+
+      {:error, :tenant_required} ->
+        tenant_required(resource)
 
       {:error, reason} ->
         {:error, read_query_error(read_conn_error_reason(reason))}
@@ -1903,11 +1901,7 @@ defmodule AshArcadic.DataLayer do
           reduce_aggregates(conn, query, aggregates, resource, Info.attribute_types(resource))
 
         {:error, :tenant_required} ->
-          {:error,
-           QueryFailed.exception(
-             query: "ArcadeDB aggregate query",
-             reason: "multitenancy tenant required for :context read"
-           )}
+          tenant_required(resource)
 
         {:error, reason} ->
           {:error,
@@ -2137,6 +2131,9 @@ defmodule AshArcadic.DataLayer do
             {:error, CreateFailed.exception(resource: resource, reason: redact_db_error(error))}
         end
 
+      {:error, :tenant_required} ->
+        tenant_required(resource)
+
       {:error, reason} ->
         {:error,
          CreateFailed.exception(
@@ -2268,6 +2265,9 @@ defmodule AshArcadic.DataLayer do
       {:error, %AshArcadic.Errors.UnsupportedFilter{}} ->
         {:error, CreateFailed.exception(resource: resource, reason: "unsupported atomic change")}
 
+      {:error, :tenant_required} ->
+        tenant_required(resource)
+
       {:error, reason} when is_atom(reason) ->
         {:error, CreateFailed.exception(resource: resource, reason: conn_error_reason(reason))}
 
@@ -2338,6 +2338,9 @@ defmodule AshArcadic.DataLayer do
       # %CreateFailed{}; a conn error is an atom.
       {:error, %AshArcadic.Errors.UnsupportedFilter{}} ->
         {:error, CreateFailed.exception(resource: resource, reason: "unsupported atomic change")}
+
+      {:error, :tenant_required} ->
+        tenant_required(resource)
 
       {:error, reason} when is_atom(reason) ->
         {:error, CreateFailed.exception(resource: resource, reason: conn_error_reason(reason))}
@@ -2546,6 +2549,9 @@ defmodule AshArcadic.DataLayer do
         else
           conditional_upsert(resource, changeset, spec)
         end
+
+      {:error, :tenant_required} ->
+        tenant_required(resource)
 
       {:error, reason} ->
         {:error,
@@ -2790,6 +2796,9 @@ defmodule AshArcadic.DataLayer do
              )}
         end
 
+      {:error, :tenant_required} ->
+        tenant_required(resource)
+
       {:error, reason} ->
         {:error,
          UpdateFailed.exception(
@@ -2871,6 +2880,9 @@ defmodule AshArcadic.DataLayer do
       {:error, %AshArcadic.Errors.UnsupportedFilter{}} ->
         {:error,
          UpdateFailed.exception(resource: resource, reason: "unsupported atomic/static change")}
+
+      {:error, :tenant_required} ->
+        tenant_required(resource)
 
       {:error, reason} when is_atom(reason) ->
         {:error, UpdateFailed.exception(resource: resource, reason: conn_error_reason(reason))}
@@ -2996,6 +3008,9 @@ defmodule AshArcadic.DataLayer do
              )}
         end
 
+      {:error, :tenant_required} ->
+        tenant_required(resource)
+
       {:error, reason} ->
         {:error,
          QueryFailed.exception(
@@ -3113,6 +3128,9 @@ defmodule AshArcadic.DataLayer do
       # The encode gate already returns a value-free %QueryFailed{} — pass it through.
       {:error, %QueryFailed{}} = err ->
         err
+
+      {:error, :tenant_required} ->
+        tenant_required(resource)
 
       {:error, reason} ->
         {:error,
@@ -3364,6 +3382,9 @@ defmodule AshArcadic.DataLayer do
     else
       {:error, %UnsupportedFilter{}} ->
         {:error, UpdateFailed.exception(resource: resource, reason: "unsupported atomic change")}
+
+      {:error, :tenant_required} ->
+        tenant_required(resource)
 
       {:error, reason} when is_atom(reason) ->
         {:error, UpdateFailed.exception(resource: resource, reason: conn_error_reason(reason))}
@@ -3656,10 +3677,7 @@ defmodule AshArcadic.DataLayer do
           {:ok, String.t() | nil} | {:error, :tenant_required}
   defp write_database_for_tenant(resource, tenant) do
     if strategy(resource) == :context do
-      case tenant do
-        blank when blank in [nil, ""] -> {:error, :tenant_required}
-        t -> {:ok, AshArcadic.Multitenancy.database_name(resource, t)}
-      end
+      AshArcadic.Multitenancy.resolve_database_name(resource, tenant)
     else
       {:ok, Info.database(resource)}
     end
@@ -3819,8 +3837,8 @@ defmodule AshArcadic.DataLayer do
   defp read_query_error(reason),
     do: QueryFailed.exception(query: "ArcadeDB read query", reason: reason)
 
-  defp read_conn_error_reason(:tenant_required),
-    do: "multitenancy tenant required for :context read"
+  defp tenant_required(resource),
+    do: {:error, Ash.Error.Invalid.TenantRequired.exception(resource: resource)}
 
   defp read_conn_error_reason(:transaction_required),
     do: "for_update requires an active Ash transaction"

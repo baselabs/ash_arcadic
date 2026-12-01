@@ -206,18 +206,11 @@ defmodule AshArcadic.TransactionTest do
                DL.write_conn(TxContextRes, changeset)
     end
 
-    # REGRESSION (Plan-3 closeout): a blank-tenant :context READ must surface a value-free
-    # ":context read" reason. The slice routed the read site through the shared
-    # conn_error_reason(:tenant_required), which said "write" — mislabeling the read path.
-    # Value-free either way (no tenant name); this asserts operation accuracy.
-    test "a blank-tenant :context READ surfaces a value-free ':context read' reason (not 'write')" do
+    test "a blank context tenant returns Ash's tenant-required error" do
       query = %AshArcadic.Query{resource: TxContextRes, database: nil}
 
-      assert {:error, %AshArcadic.Errors.QueryFailed{reason: reason}} =
+      assert {:error, %Ash.Error.Invalid.TenantRequired{resource: TxContextRes}} =
                DL.run_query(query, TxContextRes)
-
-      assert reason =~ ":context read"
-      refute reason =~ "write"
     end
   end
 

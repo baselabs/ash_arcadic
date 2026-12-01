@@ -844,7 +844,8 @@ records. A rejected stored value raises a value-free `AshArcadic.Errors.QueryFai
 
 - **`:context` = database-per-tenant** (strongest isolation): `set_tenant/3`
   re-targets a physically distinct ArcadeDB database. A nil/blank tenant fails
-  closed (no query runs) — never a silent base-database read/write. The per-resource
+  closed with `Ash.Error.Invalid.TenantRequired` before resolving the database or calling
+  a custom resolver. The per-resource
   `database` DSL option is **ignored for `:context`** (the tenant resolves the
   database; a static value can never pre-seed and defeat the fail-closed read). No
   cross-tenant traversal. **`:context` database names are operator-visible** on the

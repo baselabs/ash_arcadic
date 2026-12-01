@@ -71,7 +71,7 @@ defmodule AshArcadic.MultitenancyTest do
   end
 
   test "blank tenant fails closed, value-free" do
-    assert_raise ArgumentError, fn -> Multitenancy.database_name(Res, "") end
+    assert_raise Ash.Error.Invalid.TenantRequired, fn -> Multitenancy.database_name(Res, "") end
   end
 
   test "an overflow tenant (> 128 bytes after encoding) fails closed WITHOUT echoing the value" do
@@ -92,6 +92,21 @@ defmodule AshArcadic.MultitenancyTest do
     # base32, whose encoding of a 127-byte input is itself > 128 bytes → fails closed.
     over = String.duplicate("a", 127)
     assert_raise ArgumentError, fn -> Multitenancy.database_name(Res, over) end
+  end
+
+  test "context reads and writes reject blank tenants before calling the custom resolver" do
+    query = AshArcadic.DataLayer.resource_to_query(ResMfa, nil)
+
+    for tenant <- [nil, false, ""] do
+      assert {:error, %Ash.Error.Invalid.TenantRequired{resource: ResMfa}} =
+               AshArcadic.DataLayer.set_tenant(ResMfa, query, tenant)
+
+      assert {:error, %Ash.Error.Invalid.TenantRequired{resource: ResMfa}} =
+               AshArcadic.DataLayer.create(ResMfa, %Ash.Changeset{
+                 resource: ResMfa,
+                 to_tenant: tenant
+               })
+    end
   end
 
   test "tenant_database MFA: a valid returned identifier is used" do

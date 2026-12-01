@@ -61,10 +61,24 @@ defmodule AshArcadic.Multitenancy do
   @doc "The ArcadeDB database name for `resource` + `tenant`, or a value-free raise (fail-closed)."
   @spec database_name(Ash.Resource.t(), term()) :: String.t()
   def database_name(resource, tenant) do
-    case Info.tenant_database(resource) do
-      nil -> default_encode(tenant)
-      {m, f, a} -> validate_mfa!(apply(m, f, [tenant | a]))
+    case resolve_database_name(resource, tenant) do
+      {:ok, name} -> name
+      {:error, :tenant_required} -> raise Ash.Error.Invalid.TenantRequired, resource: resource
     end
+  end
+
+  @doc false
+  def resolve_database_name(_resource, tenant) when tenant in [nil, false, ""],
+    do: {:error, :tenant_required}
+
+  def resolve_database_name(resource, tenant) do
+    name =
+      case Info.tenant_database(resource) do
+        nil -> default_encode(tenant)
+        {m, f, a} -> validate_mfa!(apply(m, f, [tenant | a]))
+      end
+
+    {:ok, name}
   end
 
   defp default_encode(tenant) do
