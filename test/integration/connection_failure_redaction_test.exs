@@ -157,8 +157,7 @@ defmodule AshArcadic.Integration.ConnectionFailureRedactionTest do
     test "surfaces the unauthorized reason class only — no server text or credential" do
       assert {:error, error} = Ash.read(BadCredsDoc)
 
-      assert Enum.any?(error.errors, &match?(%AshArcadic.Errors.QueryFailed{}, &1)),
-             "expected the failure to surface as a QueryFailed, got: #{inspect(error.errors)}"
+      assert %Ash.Error.Unknown{errors: [%AshArcadic.Errors.BackendFailed{}]} = error
 
       assert Exception.message(error) =~ "ArcadeDB error (unauthorized)"
 
@@ -179,8 +178,7 @@ defmodule AshArcadic.Integration.ConnectionFailureRedactionTest do
     test "surfaces the unauthorized reason class only — no server text or token" do
       assert {:error, error} = Ash.read(BadBearerDoc)
 
-      assert Enum.any?(error.errors, &match?(%AshArcadic.Errors.QueryFailed{}, &1)),
-             "expected the failure to surface as a QueryFailed, got: #{inspect(error.errors)}"
+      assert %Ash.Error.Unknown{errors: [%AshArcadic.Errors.BackendFailed{}]} = error
 
       assert Exception.message(error) =~ "ArcadeDB error (unauthorized)"
 
@@ -195,8 +193,7 @@ defmodule AshArcadic.Integration.ConnectionFailureRedactionTest do
     test "surfaces the database_not_found reason class only — the detail's db name never rides" do
       assert {:error, error} = Ash.read(AbsentDbDoc)
 
-      assert Enum.any?(error.errors, &match?(%AshArcadic.Errors.QueryFailed{}, &1)),
-             "expected the failure to surface as a QueryFailed, got: #{inspect(error.errors)}"
+      assert %Ash.Error.Unknown{errors: [%AshArcadic.Errors.BackendFailed{}]} = error
 
       assert Exception.message(error) =~ "ArcadeDB error (database_not_found)"
 
@@ -230,8 +227,7 @@ defmodule AshArcadic.Integration.ConnectionFailureRedactionTest do
 
       assert {:error, error} = result
 
-      assert Enum.any?(error.errors, &match?(%AshArcadic.Errors.CreateFailed{}, &1)),
-             "expected the failure to surface as a CreateFailed, got: #{inspect(error.errors)}"
+      assert %Ash.Error.Unknown{errors: [%AshArcadic.Errors.BackendFailed{}]} = error
 
       assert Exception.message(error) =~ "could not begin ArcadeDB transaction"
 
@@ -250,8 +246,7 @@ defmodule AshArcadic.Integration.ConnectionFailureRedactionTest do
                |> Ash.Changeset.for_create(:create, %{name: "x"})
                |> Ash.create()
 
-      assert Enum.any?(error.errors, &match?(%AshArcadic.Errors.CreateFailed{}, &1)),
-             "expected the failure to surface as a CreateFailed, got: #{inspect(error.errors)}"
+      assert %Ash.Error.Unknown{errors: [%AshArcadic.Errors.BackendFailed{}]} = error
 
       assert Exception.message(error) =~ "could not begin ArcadeDB transaction"
 

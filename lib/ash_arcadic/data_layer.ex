@@ -37,6 +37,7 @@ defmodule AshArcadic.DataLayer do
   alias Ash.Error.Changes.StaleRecord
   alias AshArcadic.Cast
   alias AshArcadic.DataLayer.Info
+  alias AshArcadic.Errors.BackendFailed
   alias AshArcadic.Errors.CreateFailed
   alias AshArcadic.Errors.QueryFailed
   alias AshArcadic.Errors.TransactionConflict
@@ -776,7 +777,7 @@ defmodule AshArcadic.DataLayer do
   @impl true
   def run_query(%AshArcadic.Query{} = query, resource) do
     Telemetry.span(:read, %{resource: resource, multitenancy: strategy(resource)}, fn ->
-      result = do_run_query(query, resource)
+      result = Cast.with_decoding(fn -> do_run_query(query, resource) end)
 
       {result,
        %{
@@ -881,12 +882,14 @@ defmodule AshArcadic.DataLayer do
             {:error, gate_error}
 
           {:error, error} ->
-            {:error,
-             QueryFailed.exception(query: "ArcadeDB read query", reason: redact_db_error(error))}
+            read_request_error("ArcadeDB read query", error)
         end
 
       {:error, :tenant_required} ->
         tenant_required(resource)
+
+      {:error, :transaction_begin_failed} ->
+        transaction_begin_failure()
 
       {:error, reason} ->
         {:error, read_query_error(read_conn_error_reason(reason))}
@@ -1103,7 +1106,7 @@ defmodule AshArcadic.DataLayer do
         {:error, gate_error}
 
       {:error, error} ->
-        {:error, vector_failed(redact_db_error(error))}
+        read_request_error("ArcadeDB vector search", error)
     end
   end
 
@@ -1176,7 +1179,7 @@ defmodule AshArcadic.DataLayer do
   end
 
   defp wrap_vector({:ok, rows}), do: {:ok, rows}
-  defp wrap_vector({:error, error}), do: {:error, vector_failed(redact_db_error(error))}
+  defp wrap_vector({:error, error}), do: read_request_error("ArcadeDB vector search", error)
 
   # S3 plan-review: the DENSE fuse arm is the UNTAGGED `{type, property, vec, k}` tuple — a tagged
   # `{:dense, …}` falls to arcadic's raising fallback (`vector.ex:426`); type/property MUST be strings
@@ -1297,7 +1300,7 @@ defmodule AshArcadic.DataLayer do
         {:error, error}
 
       {:error, error} ->
-        {:error, vector_failed(redact_db_error(error))}
+        read_request_error("ArcadeDB vector search", error)
     end
   end
 
@@ -1390,11 +1393,7 @@ defmodule AshArcadic.DataLayer do
         {:error, gate_error}
 
       {:error, error} ->
-        {:error,
-         QueryFailed.exception(
-           query: "ArcadeDB combination query",
-           reason: redact_db_error(error)
-         )}
+        read_request_error("ArcadeDB combination query", error)
     end
   end
 
@@ -1451,11 +1450,7 @@ defmodule AshArcadic.DataLayer do
         {:error, gate_error}
 
       {:error, error} ->
-        {:error,
-         QueryFailed.exception(
-           query: "ArcadeDB combination query",
-           reason: redact_db_error(error)
-         )}
+        read_request_error("ArcadeDB combination query", error)
     end
   end
 
@@ -1607,6 +1602,16 @@ defmodule AshArcadic.DataLayer do
     do: Map.put(record, load, value)
 
   # Value-free (Rule 4): a traversal error already redacted by Traverse.load; wrap as a QueryFailed.
+  defp traversal_aggregate_error(%Ash.Error.Unknown{} = error) do
+    Enum.find(error.errors, &is_struct(&1, BackendFailed)) ||
+      BackendFailed.exception(
+        operation: "ArcadeDB traversal aggregate",
+        reason: "related read failed"
+      )
+  end
+
+  defp traversal_aggregate_error(%BackendFailed{} = error), do: error
+
   defp traversal_aggregate_error(error) do
     QueryFailed.exception(query: "ArcadeDB traversal aggregate", reason: redact_db_error(error))
   end
@@ -1742,7 +1747,7 @@ defmodule AshArcadic.DataLayer do
         in_transaction?: Transaction.in_transaction?()
       },
       fn ->
-        result = do_run_aggregate(query, resource, aggregates)
+        result = Cast.with_decoding(fn -> do_run_aggregate(query, resource, aggregates) end)
         {result, %{result: Telemetry.result_tag(result)}}
       end
     )
@@ -1912,6 +1917,9 @@ defmodule AshArcadic.DataLayer do
         {:error, :tenant_required} ->
           tenant_required(resource)
 
+        {:error, :transaction_begin_failed} ->
+          transaction_begin_failure()
+
         {:error, reason} ->
           {:error,
            QueryFailed.exception(
@@ -1997,8 +2005,7 @@ defmodule AshArcadic.DataLayer do
         {:error, gate_error}
 
       {:error, error} ->
-        {:error,
-         QueryFailed.exception(query: "ArcadeDB aggregate query", reason: redact_db_error(error))}
+        read_request_error("ArcadeDB aggregate query", error)
     end
   end
 
@@ -2062,7 +2069,7 @@ defmodule AshArcadic.DataLayer do
   @impl true
   def create(resource, changeset) do
     Telemetry.span(:create, %{resource: resource, multitenancy: strategy(resource)}, fn ->
-      result = do_create(resource, changeset)
+      result = Cast.with_decoding(fn -> do_create(resource, changeset) end)
 
       {result,
        %{
@@ -2130,18 +2137,17 @@ defmodule AshArcadic.DataLayer do
              )}
 
           {:ok, rows} ->
-            {:error,
-             CreateFailed.exception(
-               resource: resource,
-               reason: "create returned #{length(rows)} rows (expected 1)"
-             )}
+            backend_failure("ArcadeDB create", "expected one row, received #{length(rows)}")
 
           {:error, error} ->
-            {:error, CreateFailed.exception(resource: resource, reason: redact_db_error(error))}
+            write_request_error("ArcadeDB create", error)
         end
 
       {:error, :tenant_required} ->
         tenant_required(resource)
+
+      {:error, :transaction_begin_failed} ->
+        transaction_begin_failure()
 
       {:error, reason} ->
         {:error,
@@ -2160,7 +2166,7 @@ defmodule AshArcadic.DataLayer do
       end)
 
     Telemetry.span(:bulk_create, %{resource: resource, multitenancy: strategy(resource)}, fn ->
-      result = do_bulk_create(resource, entries, options)
+      result = Cast.with_decoding(fn -> do_bulk_create(resource, entries, options) end)
 
       {result,
        %{
@@ -2277,6 +2283,9 @@ defmodule AshArcadic.DataLayer do
       {:error, :tenant_required} ->
         tenant_required(resource)
 
+      {:error, :transaction_begin_failed} ->
+        transaction_begin_failure()
+
       {:error, reason} when is_atom(reason) ->
         {:error, CreateFailed.exception(resource: resource, reason: conn_error_reason(reason))}
 
@@ -2351,6 +2360,9 @@ defmodule AshArcadic.DataLayer do
       {:error, :tenant_required} ->
         tenant_required(resource)
 
+      {:error, :transaction_begin_failed} ->
+        transaction_begin_failure()
+
       {:error, reason} when is_atom(reason) ->
         {:error, CreateFailed.exception(resource: resource, reason: conn_error_reason(reason))}
 
@@ -2390,23 +2402,20 @@ defmodule AshArcadic.DataLayer do
 
   # CREATE per UNWIND row is 1:1; a mismatch would misalign the record→changeset
   # stamping — fail the batch LOUD, never zip-truncate.
-  defp decode_bulk_result({:ok, result_rows}, resource, entries, true)
+  defp decode_bulk_result({:ok, result_rows}, _resource, entries, true)
        when length(result_rows) != length(entries) do
-    {:error,
-     CreateFailed.exception(
-       resource: resource,
-       reason:
-         "bulk create returned #{length(result_rows)} rows for " <>
-           "#{length(entries)} changesets (row-count mismatch)"
-     )}
+    backend_failure(
+      "ArcadeDB bulk create",
+      "returned #{length(result_rows)} rows for #{length(entries)} changesets"
+    )
   end
 
   defp decode_bulk_result({:ok, result_rows}, resource, entries, true) do
     {:ok, decode_bulk_records(resource, entries, result_rows)}
   end
 
-  defp decode_bulk_result({:error, error}, resource, _entries, _return_records?) do
-    {:error, CreateFailed.exception(resource: resource, reason: redact_db_error(error))}
+  defp decode_bulk_result({:error, error}, _resource, _entries, _return_records?) do
+    write_request_error("ArcadeDB bulk create", error)
   end
 
   defp bulk_conn(resource, entries) do
@@ -2437,7 +2446,7 @@ defmodule AshArcadic.DataLayer do
   @impl true
   def upsert(resource, changeset, keys) do
     Telemetry.span(:upsert, %{resource: resource, multitenancy: strategy(resource)}, fn ->
-      result = do_upsert(resource, changeset, keys)
+      result = Cast.with_decoding(fn -> do_upsert(resource, changeset, keys) end)
 
       {result,
        %{
@@ -2562,6 +2571,9 @@ defmodule AshArcadic.DataLayer do
       {:error, :tenant_required} ->
         tenant_required(resource)
 
+      {:error, :transaction_begin_failed} ->
+        transaction_begin_failure()
+
       {:error, reason} ->
         {:error,
          CreateFailed.exception(
@@ -2657,17 +2669,13 @@ defmodule AshArcadic.DataLayer do
         |> decode_upsert_result(resource)
 
       {:ok, rows} ->
-        {:error,
-         CreateFailed.exception(
-           resource: resource,
-           reason: "upsert matched #{length(rows)} rows (duplicate identity in graph?)"
-         )}
+        duplicate_upsert_rows(rows)
 
       {:error, %QueryFailed{} = gate_error} ->
         {:error, gate_error}
 
       {:error, error} ->
-        {:error, CreateFailed.exception(resource: resource, reason: redact_db_error(error))}
+        write_request_error("ArcadeDB upsert", error)
     end
   end
 
@@ -2675,22 +2683,20 @@ defmodule AshArcadic.DataLayer do
 
   # Defensive: MERGE/CREATE always return their row; a bare [] here is a substrate anomaly,
   # not a duplicate — name it distinctly (value-free).
-  defp decode_upsert_result({:ok, []}, resource) do
-    {:error, CreateFailed.exception(resource: resource, reason: "upsert returned no row")}
+  defp decode_upsert_result({:ok, []}, _resource) do
+    backend_failure("ArcadeDB upsert", "upsert returned no row")
   end
 
   # ArcadeDB enforces no PK uniqueness → a MERGE/conditional-update can match 2+ rows.
   # Fail closed value-free; never silently pick one.
-  defp decode_upsert_result({:ok, rows}, resource) do
-    {:error,
-     CreateFailed.exception(
-       resource: resource,
-       reason: "upsert matched #{length(rows)} rows (duplicate identity in graph?)"
-     )}
+  defp decode_upsert_result({:ok, rows}, _resource), do: duplicate_upsert_rows(rows)
+
+  defp decode_upsert_result({:error, error}, _resource) do
+    write_request_error("ArcadeDB upsert", error)
   end
 
-  defp decode_upsert_result({:error, error}, resource) do
-    {:error, CreateFailed.exception(resource: resource, reason: redact_db_error(error))}
+  defp duplicate_upsert_rows(rows) do
+    backend_failure("ArcadeDB upsert", "upsert matched #{length(rows)} rows for one identity")
   end
 
   defp decode_upsert_row(resource, row) do
@@ -2758,7 +2764,7 @@ defmodule AshArcadic.DataLayer do
   @impl true
   def update(resource, changeset) do
     Telemetry.span(:update, %{resource: resource, multitenancy: strategy(resource)}, fn ->
-      result = do_update(resource, changeset)
+      result = Cast.with_decoding(fn -> do_update(resource, changeset) end)
 
       {result,
        %{
@@ -2808,6 +2814,9 @@ defmodule AshArcadic.DataLayer do
       {:error, :tenant_required} ->
         tenant_required(resource)
 
+      {:error, :transaction_begin_failed} ->
+        transaction_begin_failure()
+
       {:error, reason} ->
         {:error,
          UpdateFailed.exception(
@@ -2832,7 +2841,7 @@ defmodule AshArcadic.DataLayer do
   @impl true
   def update_query(%AshArcadic.Query{} = query, changeset, resource, opts) do
     Telemetry.span(:update_query, %{resource: resource, multitenancy: strategy(resource)}, fn ->
-      result = do_update_query(query, changeset, resource, opts)
+      result = Cast.with_decoding(fn -> do_update_query(query, changeset, resource, opts) end)
 
       {result,
        %{
@@ -2891,6 +2900,9 @@ defmodule AshArcadic.DataLayer do
       {:error, :tenant_required} ->
         tenant_required(resource)
 
+      {:error, :transaction_begin_failed} ->
+        transaction_begin_failure()
+
       {:error, reason} when is_atom(reason) ->
         {:error, UpdateFailed.exception(resource: resource, reason: conn_error_reason(reason))}
 
@@ -2929,8 +2941,8 @@ defmodule AshArcadic.DataLayer do
     {:ok, records}
   end
 
-  defp decode_query_write(resource, _return?, {:error, error}) do
-    {:error, UpdateFailed.exception(resource: resource, reason: redact_db_error(error))}
+  defp decode_query_write(_resource, _return?, {:error, error}) do
+    write_request_error("ArcadeDB update", error)
   end
 
   # matched count for telemetry: the returned-row count when records are returned, else nil (a
@@ -3018,6 +3030,9 @@ defmodule AshArcadic.DataLayer do
       {:error, :tenant_required} ->
         tenant_required(resource)
 
+      {:error, :transaction_begin_failed} ->
+        transaction_begin_failure()
+
       {:error, reason} ->
         {:error,
          QueryFailed.exception(
@@ -3060,14 +3075,13 @@ defmodule AshArcadic.DataLayer do
   end
 
   defp decode_destroy_result(_resource, _filter, {:error, error}) do
-    {:error,
-     QueryFailed.exception(query: "ArcadeDB delete query", reason: redact_db_error(error))}
+    write_request_error("ArcadeDB delete query", error)
   end
 
   @impl true
   def destroy_query(%AshArcadic.Query{} = query, changeset, resource, opts) do
     Telemetry.span(:destroy_query, %{resource: resource, multitenancy: strategy(resource)}, fn ->
-      result = do_destroy_query(query, changeset, resource, opts)
+      result = Cast.with_decoding(fn -> do_destroy_query(query, changeset, resource, opts) end)
 
       {result,
        %{
@@ -3137,6 +3151,9 @@ defmodule AshArcadic.DataLayer do
       {:error, :tenant_required} ->
         tenant_required(resource)
 
+      {:error, :transaction_begin_failed} ->
+        transaction_begin_failure()
+
       {:error, reason} ->
         {:error,
          QueryFailed.exception(query: "ArcadeDB bulk delete", reason: conn_error_reason(reason))}
@@ -3176,7 +3193,7 @@ defmodule AshArcadic.DataLayer do
   end
 
   defp decode_destroy_query(_resource, _return?, {:error, error}) do
-    {:error, QueryFailed.exception(query: "ArcadeDB bulk delete", reason: redact_db_error(error))}
+    write_request_error("ArcadeDB bulk delete", error)
   end
 
   # [{pk_field, serialized_original_value}] — the identity of the row being
@@ -3256,21 +3273,19 @@ defmodule AshArcadic.DataLayer do
   # closed value-free; never silently pick one. (Ash update actions default
   # transaction?: true — Plan 3's session rolls the multi-SET back; a
   # transaction? false action keeps it and only surfaces this error.)
-  defp decode_update_result(resource, _filter, {:ok, [_, _ | _] = rows}) do
-    {:error,
-     UpdateFailed.exception(
-       resource: resource,
-       reason:
-         "update matched #{length(rows)} rows for one primary key (duplicate rows in graph?)"
-     )}
+  defp decode_update_result(_resource, _filter, {:ok, [_, _ | _] = rows}) do
+    backend_failure(
+      "ArcadeDB update",
+      "update matched #{length(rows)} rows for one primary key"
+    )
   end
 
   defp decode_update_result(resource, filter, {:ok, []}) do
     {:error, StaleRecord.exception(resource: resource, filter: filter)}
   end
 
-  defp decode_update_result(resource, _filter, {:error, error}) do
-    {:error, UpdateFailed.exception(resource: resource, reason: redact_db_error(error))}
+  defp decode_update_result(_resource, _filter, {:error, error}) do
+    write_request_error("ArcadeDB update", error)
   end
 
   # StaleRecord inspects its filter into logs — carry PK field NAMES only (values
@@ -3295,7 +3310,7 @@ defmodule AshArcadic.DataLayer do
     entries = Enum.to_list(changesets)
 
     Telemetry.span(:update_many, %{resource: resource, multitenancy: strategy(resource)}, fn ->
-      result = do_update_many(resource, entries, opts)
+      result = Cast.with_decoding(fn -> do_update_many(resource, entries, opts) end)
 
       {result,
        %{
@@ -3391,6 +3406,9 @@ defmodule AshArcadic.DataLayer do
       {:error, :tenant_required} ->
         tenant_required(resource)
 
+      {:error, :transaction_begin_failed} ->
+        transaction_begin_failure()
+
       {:error, reason} when is_atom(reason) ->
         {:error, UpdateFailed.exception(resource: resource, reason: conn_error_reason(reason))}
     end
@@ -3474,12 +3492,7 @@ defmodule AshArcadic.DataLayer do
       |> Enum.any?(fn {_key, count} -> count > 1 end)
 
     if duplicated? do
-      {:error,
-       UpdateFailed.exception(
-         resource: resource,
-         reason:
-           "bulk update matched multiple rows for one primary key (duplicate rows in graph?)"
-       )}
+      backend_failure("ArcadeDB bulk update", "matched multiple rows for one primary key")
     else
       ok
     end
@@ -3883,7 +3896,10 @@ defmodule AshArcadic.DataLayer do
   defp conn_error_reason(:cross_route_transaction),
     do: "write spans multiple connection routes"
 
-  defp conn_error_reason(:transaction_begin_failed), do: "could not begin ArcadeDB transaction"
+  @doc false
+  def transaction_begin_failure do
+    backend_failure("ArcadeDB transaction", "could not begin ArcadeDB transaction")
+  end
 
   defp strategy(resource), do: Ash.Resource.Info.multitenancy_strategy(resource)
 
@@ -3908,6 +3924,26 @@ defmodule AshArcadic.DataLayer do
   # the redaction-fail-path memory). Callers pass the result as the `reason:` of a
   # Query/Create/UpdateFailed, which `inspect`s it — a structural string stays
   # value-free through that inspect.
+  @doc false
+  def read_request_error(operation, %Arcadic.Error{reason: :invalid_params}) do
+    {:error,
+     QueryFailed.exception(query: operation, reason: "query parameters cannot be encoded")}
+  end
+
+  def read_request_error(operation, error), do: backend_failure(operation, redact_db_error(error))
+
+  @doc false
+  def write_request_error(_operation, %Arcadic.Error{reason: reason} = error)
+      when reason in [:invalid_params, :duplicate_key] do
+    {:error, Ash.Error.Changes.InvalidChanges.exception(message: redact_db_error(error))}
+  end
+
+  def write_request_error(operation, error), do: backend_failure(operation, redact_db_error(error))
+
+  @doc false
+  def backend_failure(operation, reason),
+    do: {:error, BackendFailed.exception(operation: operation, reason: reason)}
+
   def redact_db_error(%Arcadic.Error{reason: reason}) when is_atom(reason),
     do: "ArcadeDB error (#{reason})"
 

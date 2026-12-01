@@ -70,6 +70,25 @@ defmodule AshArcadic.Integration.StoredTypesTest do
     assert %{payload: "second"} = Ash.get!(Node, "bulk-term")
   end
 
+  test "malformed stored data returns an unknown-class error without the stored value",
+       %{admin: admin} do
+    malformed = "invalid-stored-payload"
+
+    Arcadic.command!(
+      admin,
+      "CREATE (n:Node $props) RETURN n",
+      %{"props" => %{"id" => "malformed", "payload" => malformed}}
+    )
+
+    assert {:error,
+            %Ash.Error.Unknown{
+              errors: [%AshArcadic.Errors.BackendFailed{reason: "stored attribute cast failed"}]
+            } = error} = Ash.get(Node, "malformed")
+
+    refute Exception.message(error) =~ malformed
+    refute inspect(error) =~ malformed
+  end
+
   test "literal atomic assignments bind the native term dump" do
     assert {:ok, ["n.payload = $param1"], %{"param1" => encoded}} =
              Write.atomic_fragments(Node, [payload: "hello"], %{})

@@ -11,7 +11,7 @@ cause and fix. Deeper per-feature detail lives in [`usage-rules.md`](../usage-ru
 
 ## Multitenancy
 
-**`tenant required for :context …` (`:tenant_required`)** — a `:context`-multitenant
+**`Ash.Error.Invalid.TenantRequired`** — a `:context`-multitenant
 operation ran with a nil/blank tenant, so no query executed. This is fail-closed
 by design (never a base-database read). Fix: pass `tenant:` on every
 read/write/load/stream (`Ash.read!(…, tenant: org)`), or set a default tenant
@@ -26,6 +26,14 @@ columns only). Fix: `ALTER TABLE <table> REPLICA IDENTITY FULL` upstream.
 database tried to write another (e.g. two `:context` tenants in one
 `Ash.transaction`). Single-database sessions are by construction; restructure
 so one transaction touches one tenant's database.
+
+## Backend failures
+
+`AshArcadic.Errors.BackendFailed` surfaces under `Ash.Error.Unknown` when ArcadeDB
+cannot serve the operation or stored data cannot be loaded into the declared
+Ash type. The error names the operation and a structural reason. Inspect backend
+health or verify the stored representation for that resource. A rejected caller
+parameter or a unique constraint violation still surfaces under `Ash.Error.Invalid`.
 
 ## Sorts, filters, keyset
 

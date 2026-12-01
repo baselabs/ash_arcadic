@@ -99,6 +99,7 @@ defmodule AshArcadic.Changes.CreateEdge do
          :ok <- relocate(replace?, conn, resource, edge, src_key, dest_ids, tenant, identity) do
       create_all(conn, record, dest_ids, resource, edge, src_key, props, tenant)
     else
+      {:error, :transaction_begin_failed} -> DataLayer.transaction_begin_failure()
       {:error, reason} when is_atom(reason) -> edge_write_error(edge, reason)
       {:error, _} = error -> error
     end
@@ -179,11 +180,7 @@ defmodule AshArcadic.Changes.CreateEdge do
              )}
 
           {:error, error} ->
-            {:error,
-             InvalidRelationship.exception(
-               relationship: edge.name,
-               message: DataLayer.redact_db_error(error)
-             )}
+            DataLayer.write_request_error("ArcadeDB edge create", error)
         end
     end
   end

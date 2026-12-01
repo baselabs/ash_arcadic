@@ -72,6 +72,9 @@ defmodule AshArcadic.Changes.DestroyEdge do
       serialized = EdgeCypher.serialize_destination_ids(edge.destination, dest_ids)
       destroy_all(conn, record, serialized, resource, edge, src_key, tenant, identity)
     else
+      {:error, :transaction_begin_failed} ->
+        DataLayer.transaction_begin_failure()
+
       {:error, reason} ->
         {:error,
          InvalidRelationship.exception(
@@ -128,11 +131,7 @@ defmodule AshArcadic.Changes.DestroyEdge do
         {:error, StaleRecord.exception(resource: resource, filter: redacted(src_key, dest_id))}
 
       {:error, error} ->
-        {:error,
-         InvalidRelationship.exception(
-           relationship: edge.name,
-           message: DataLayer.redact_db_error(error)
-         )}
+        DataLayer.write_request_error("ArcadeDB edge delete", error)
     end
   end
 
@@ -202,7 +201,7 @@ defmodule AshArcadic.Changes.DestroyEdge do
     case DataLayer.write_command(conn, cypher, params) do
       {:ok, [_, _ | _]} -> edge_write_error(edge, "edge key has multiple previous placements")
       {:ok, _rows} -> :ok
-      {:error, error} -> edge_write_error(edge, DataLayer.redact_db_error(error))
+      {:error, error} -> DataLayer.write_request_error("ArcadeDB edge relocation", error)
     end
   end
 

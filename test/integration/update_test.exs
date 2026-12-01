@@ -25,7 +25,7 @@ defmodule AshArcadic.Integration.UpdateTest do
   defp stale_record?(%{errors: errors}), do: Enum.any?(errors, &stale_record?/1)
   defp stale_record?(_), do: false
 
-  defp update_failed?(%AshArcadic.Errors.UpdateFailed{}), do: true
+  defp update_failed?(%AshArcadic.Errors.BackendFailed{}), do: true
   defp update_failed?(%{errors: errors}), do: Enum.any?(errors, &update_failed?/1)
   defp update_failed?(_), do: false
 
@@ -57,7 +57,7 @@ defmodule AshArcadic.Integration.UpdateTest do
     assert stale_record?(error)
   end
 
-  test "TRIPWIRE: an update matching 2+ rows for one PK fails closed as UpdateFailed (never picks one)",
+  test "TRIPWIRE: an update matching 2+ rows for one PK fails closed as BackendFailed (never picks one)",
        %{admin: admin} do
     for _ <- 1..2,
         do:

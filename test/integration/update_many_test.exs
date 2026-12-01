@@ -152,7 +152,7 @@ defmodule AshArcadic.Integration.UpdateManyTest do
         return_errors?: true
       )
 
-    # Fail-closed: the data-layer guard turns the multi-match into an {:error, %UpdateFailed{}}, which
+    # Fail-closed: the data-layer guard turns the multi-match into an {:error, %BackendFailed{}}, which
     # Ash surfaces as a non-success bulk result (never :success with two records for one changeset).
     assert result.status == :error
 

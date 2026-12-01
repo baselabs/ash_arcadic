@@ -433,7 +433,7 @@ defmodule AshArcadic.ManualRelationships.Traverse do
           {{:error, gate_error}, 0}
 
         {:error, error} ->
-          {{:error, wrap_traverse_error(error)}, 0}
+          {DataLayer.read_request_error("ArcadeDB traversal", error), 0}
       end
     else
       {:error, :tenant_required} ->
@@ -442,6 +442,8 @@ defmodule AshArcadic.ManualRelationships.Traverse do
       {:error, reason} ->
         {{:error, traverse_error(reason)}, 0}
     end
+  rescue
+    error in AshArcadic.Errors.BackendFailed -> {{:error, error}, 0}
   end
 
   # Phase 2 (two authorized reads) + Phase 3 (regroup), §7.2 amended for per-hop authz. Empty
@@ -622,10 +624,6 @@ defmodule AshArcadic.ManualRelationships.Traverse do
       end
     end)
   end
-
-  defp wrap_traverse_error(error),
-    do:
-      QueryFailed.exception(query: "ArcadeDB traversal", reason: DataLayer.redact_db_error(error))
 
   # Value-free error for a fail-closed resolve. The atom is the ONLY thing named —
   # never a tenant-derived database, attr, or Cypher (AGENTS.md Rule 4).

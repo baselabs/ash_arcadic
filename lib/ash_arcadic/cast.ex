@@ -14,6 +14,7 @@ defmodule AshArcadic.Cast do
   representation.
   """
 
+  alias AshArcadic.Errors.BackendFailed
   alias AshArcadic.Errors.QueryFailed
 
   @doc "Dumps an Ash value to its native representation and encodes it for ArcadeDB."
@@ -84,10 +85,17 @@ defmodule AshArcadic.Cast do
         loaded
 
       :error ->
-        raise QueryFailed,
-          query: "ArcadeDB decode",
+        raise BackendFailed,
+          operation: "ArcadeDB decode",
           reason: "stored attribute cast failed"
     end
+  end
+
+  @doc false
+  def with_decoding(fun) do
+    fun.()
+  rescue
+    error in BackendFailed -> {:error, error}
   end
 
   defp cast_stored(type, constraints, value) do

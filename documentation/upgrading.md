@@ -31,6 +31,12 @@ including vector and full-text indexes, over the new properties and update any r
 Cypher or host migrations that reference them. Verify the migrated graph, then
 resume traffic with the new version.
 
+### Backend errors
+
+Handle `AshArcadic.Errors.BackendFailed` under `Ash.Error.Unknown` for operational
+failures that previously appeared under `Ash.Error.Invalid`. Malformed stored
+values are reported through the action's error result.
+
 ### Option validation
 
 Vector search preparations, edge changes, traversal relationships, and the CDC

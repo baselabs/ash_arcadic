@@ -102,7 +102,7 @@ defmodule AshArcadic.CastTest do
 
     for type <- [:time, :decimal, AshArcadic.Test.StoredType] do
       error =
-        assert_raise AshArcadic.Errors.QueryFailed, fn ->
+        assert_raise AshArcadic.Errors.BackendFailed, fn ->
           Cast.load_value("invalid private value", type)
         end
 

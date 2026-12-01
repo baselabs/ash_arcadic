@@ -53,7 +53,7 @@ defmodule AshArcadic.Integration.TransactionTest do
     assert ids(admin) == []
   end
 
-  # CV3 residual closure: a duplicate-PK update matches 2 rows → UpdateFailed; inside a
+  # CV3 residual closure: a duplicate-PK update matches 2 rows → BackendFailed; inside a
   # transaction the multi-SET rolls back. Non-vacuous: both rows keep name "orig", NOT
   # "changed" — proving the mutate-then-error write was discarded (the Plan-2 residual).
   test "a multi-row update inside a transaction rolls the multi-SET back (CV3)", %{admin: admin} do
@@ -70,7 +70,7 @@ defmodule AshArcadic.Integration.TransactionTest do
         end
       end)
 
-    assert match?({:error, {:error, %AshArcadic.Errors.UpdateFailed{}}}, result)
+    assert match?({:error, {:error, %AshArcadic.Errors.BackendFailed{}}}, result)
 
     names =
       admin

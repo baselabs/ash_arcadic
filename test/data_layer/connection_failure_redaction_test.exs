@@ -10,7 +10,7 @@ defmodule AshArcadic.DataLayer.ConnectionFailureRedactionTest do
   (AGENTS.md Critical Rule 4). This is the driven complement to `redact_db_error_test.exs`
   (structural unit asserts on the mapper): it proves the WHOLE path — Ash action →
   data layer → Arcadic HTTP transport → real POST → `%TransportError{reason: :econnrefused}`
-  → redacted Query/CreateFailed wrap — not just the mapper's shape.
+  → redacted backend error — not just the mapper's shape.
 
   The sentinel values (URL, database name, password, filter/create attribute value) ride
   the exact places a redaction regression would echo: the conn, the request, and the
@@ -127,13 +127,11 @@ defmodule AshArcadic.DataLayer.ConnectionFailureRedactionTest do
   end
 
   describe "a refused connection through a read" do
-    test "surfaces a redacted QueryFailed — reason class only, no conn/request values" do
+    test "a refused read returns a redacted unknown-class backend error" do
       query = Ash.Query.filter(DeadPortDoc, name == ^@value_sentinel)
 
-      assert {:error, error} = Ash.read(query)
-
-      assert Enum.any?(error.errors, &match?(%AshArcadic.Errors.QueryFailed{}, &1)),
-             "expected the failure to surface as a QueryFailed, got: #{inspect(error.errors)}"
+      assert {:error, %Ash.Error.Unknown{errors: [%AshArcadic.Errors.BackendFailed{}]} = error} =
+               Ash.read(query)
 
       # The exact redaction contract: the transport reason atom, nothing else.
       assert Exception.message(error) =~ "ArcadeDB transport error (econnrefused)"
@@ -169,14 +167,13 @@ defmodule AshArcadic.DataLayer.ConnectionFailureRedactionTest do
     # value-free by construction; the transport reason class is surfaced on the READ
     # tier (no session involved). Substring-matched so a future value-free enrichment
     # (e.g. appending the reason atom) still passes.
-    test "surfaces the static begin-failure CreateFailed — no props, Cypher, or conn values" do
+    test "surfaces the redacted session begin failure — no props, Cypher, or conn values" do
       assert {:error, error} =
                DeadPortDoc
                |> Ash.Changeset.for_create(:create, %{name: @value_sentinel})
                |> Ash.create()
 
-      assert Enum.any?(error.errors, &match?(%AshArcadic.Errors.CreateFailed{}, &1)),
-             "expected the failure to surface as a CreateFailed, got: #{inspect(error.errors)}"
+      assert %Ash.Error.Unknown{errors: [%AshArcadic.Errors.BackendFailed{}]} = error
 
       assert Exception.message(error) =~ "could not begin ArcadeDB transaction"
 
@@ -197,8 +194,7 @@ defmodule AshArcadic.DataLayer.ConnectionFailureRedactionTest do
                |> Ash.Changeset.for_create(:create, %{name: @value_sentinel})
                |> Ash.create()
 
-      assert Enum.any?(error.errors, &match?(%AshArcadic.Errors.CreateFailed{}, &1)),
-             "expected the failure to surface as a CreateFailed, got: #{inspect(error.errors)}"
+      assert %Ash.Error.Unknown{errors: [%AshArcadic.Errors.BackendFailed{}]} = error
 
       assert Exception.message(error) =~ "ArcadeDB transport error (closed)"
 

@@ -382,6 +382,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
     # error to be value-free).
     @spec boundary_error(term()) :: struct()
     def boundary_error(%Error{} = error), do: error
+    def boundary_error(%AshArcadic.Errors.BackendFailed{} = error), do: error
     def boundary_error(%AshArcadic.Errors.CreateFailed{} = error), do: error
     def boundary_error(%AshArcadic.Errors.UpdateFailed{} = error), do: error
     def boundary_error(%AshArcadic.Errors.QueryFailed{} = error), do: error
