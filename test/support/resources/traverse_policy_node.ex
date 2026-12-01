@@ -9,6 +9,8 @@ defmodule AshArcadic.Test.TraversePolicyNode do
     data_layer: AshArcadic.DataLayer,
     authorizers: [Ash.Policy.Authorizer]
 
+  require Ash.Query
+
   arcade do
     client(AshArcadic.Test.IntegrationClient)
     label(:TravPolNode)
@@ -41,6 +43,7 @@ defmodule AshArcadic.Test.TraversePolicyNode do
     # authorization under a configured non-primary `read_action` (Read A must use it too).
     has_many :descendants_strict, __MODULE__ do
       read_action :strict
+      read_action_arguments %{include_strict: true}
 
       manual(
         {AshArcadic.ManualRelationships.Traverse,
@@ -89,6 +92,17 @@ defmodule AshArcadic.Test.TraversePolicyNode do
   actions do
     default_accept [:id, :org_id, :name, :visible, :strict_ok]
     defaults [:read, :create, :update, :destroy]
-    read :strict
+    read :strict do
+      argument :include_strict, :boolean, allow_nil?: false
+
+      prepare fn query, context ->
+        if context.actor && context.tenant && context.authorize? &&
+             Ash.Query.get_argument(query, :include_strict) do
+          query
+        else
+          Ash.Query.filter(query, false)
+        end
+      end
+    end
   end
 end

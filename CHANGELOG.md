@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Supply the caller's context and read-action arguments to traversal preparations before they run.
 - Adopt Ash's `mix check` tooling and REUSE licensing.
 
 ## [2.1.0] - 2026-11-29

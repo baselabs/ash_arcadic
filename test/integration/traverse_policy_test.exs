@@ -136,6 +136,18 @@ defmodule AshArcadic.Integration.TraversePolicyTest do
     assert "LEAF" in (unauth.descendants_strict |> Enum.map(& &1.name))
   end
 
+  test "per-hop read preparations receive the caller context and relationship arguments",
+       %{admin: admin} do
+    source = create_attr("p1", "org1", "P1", true)
+    create_attr("ok", "org1", "OK", true)
+    pol_edge(admin, "p1", "ok", "org1")
+
+    assert {:ok, loaded} =
+             Ash.load(source, :descendants_strict, tenant: "org1", actor: @user, authorize?: true)
+
+    assert [%{id: "ok"}] = loaded.descendants_strict
+  end
+
   test "a caller FILTER selects destinations but does NOT block traversal through a filtered-out (but authorized) intermediate",
        %{admin: admin} do
     # p1 -> hide -> deep : `deep` reachable ONLY through `hide`. `hide` is AUTHORIZED (visible)

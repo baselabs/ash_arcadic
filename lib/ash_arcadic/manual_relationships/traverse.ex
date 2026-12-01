@@ -488,15 +488,22 @@ defmodule AshArcadic.ManualRelationships.Traverse do
   # → denied (fail-closed). Same :attribute tenant filter / :context tenant DB as any read.
   defp authorize_nodes(context, dest, dest_pk, node_union) do
     dest
-    |> Ash.Query.set_context(DataLayer.nested_read_context(context.query.context))
-    |> Ash.Query.for_read(context.query.action.name)
-    |> Ash.Query.filter(^Ash.Expr.ref(dest_pk) in ^node_union)
-    |> Ash.read(
+    |> Ash.Query.set_context(
+      Map.put(
+        DataLayer.nested_read_context(context.query.context),
+        :accessing_from,
+        %{source: context.relationship.source, name: context.relationship.name}
+      )
+    )
+    |> Ash.Query.for_read(context.query.action.name, context.query.arguments,
       actor: context.actor,
       authorize?: context.authorize?,
       tenant: context.tenant,
+      tracer: context.tracer,
       domain: context.domain
     )
+    |> Ash.Query.filter(^Ash.Expr.ref(dest_pk) in ^node_union)
+    |> Ash.read()
   end
 
   # Read B — the authorized DESTINATION read (§7.2 step 2b). context.query already carries the
