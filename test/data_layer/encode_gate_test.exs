@@ -136,6 +136,7 @@ defmodule AshArcadic.DataLayer.EncodeGateTest do
   # write path and reach MockClient's unreachable transport.
   test "an encodable :map value passes the gate (reaches the write path)" do
     cs = %Ash.Changeset{resource: EncodeDoc, attributes: %{id: "e1", data: %{"k" => "ok"}}}
+
     assert {:error, %BackendFailed{operation: "ArcadeDB create", reason: reason}} =
              DL.create(EncodeDoc, cs)
 

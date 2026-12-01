@@ -398,6 +398,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
     describe "writable_target/2 (shares the classify guard with attrs_for_upsert/2)" do
       test "maps a declared column to its target atom, skips undeclared/skip columns" do
         assert Resolver.writable_target(OrdersMirror, "name") == {:ok, :name}
+
         assert {:skip, log} =
                  with_log(fn -> Resolver.writable_target(OrdersMirror, "not_a_column") end)
 
