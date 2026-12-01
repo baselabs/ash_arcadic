@@ -103,13 +103,17 @@ defmodule AshArcadic.Preparations.VectorSearch do
   end
 
   @doc false
-  def validate_weights(weights) when is_integer(length(weights)) do
-    if Enum.all?(weights, &is_number/1),
+  def validate_weights(weights) when is_list(weights) do
+    if numeric_list?(weights),
       do: {:ok, weights},
       else: {:error, "weights must be a list of numbers"}
   end
 
   def validate_weights(_weights), do: {:error, "weights must be a list of numbers"}
+
+  defp numeric_list?([]), do: true
+  defp numeric_list?([weight | rest]) when is_number(weight), do: numeric_list?(rest)
+  defp numeric_list?(_), do: false
 
   defp validate_index_opt(opts) do
     case Keyword.get(opts, :index) do

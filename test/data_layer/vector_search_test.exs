@@ -10,6 +10,8 @@ defmodule AshArcadic.DataLayer.VectorSearchTest do
   the reject guards and the `:tenant_required` scope decision.
   """
   use ExUnit.Case, async: true
+
+  alias Ash.Error.Invalid.TenantRequired
   alias AshArcadic.Cast
   alias AshArcadic.Test.VectorDoc
 
@@ -150,34 +152,29 @@ defmodule AshArcadic.DataLayer.VectorSearchTest do
   describe "scope decision (fail-closed short-circuits)" do
     test ":attribute + no tenant + allow_global? false fails closed with :tenant_required" do
       result = run(vquery(tenant: nil))
-      assert {:error, _} = result
-      assert message(result) =~ "tenant required"
+      assert {:error, %TenantRequired{resource: VectorDoc}} = result
     end
 
     test "a VALID sparse stash reaches scope_mode (kind+shape pass) → :tenant_required with no tenant" do
       result = run(vquery(tenant: nil, vector_search: @sparse))
-      assert {:error, _} = result
-      assert message(result) =~ "tenant required"
+      assert {:error, %TenantRequired{resource: VectorDoc}} = result
     end
 
     test "a valid full-text stash requires a tenant by default" do
       result = run(vquery(tenant: nil, vector_search: @fulltext))
-      assert message(result) =~ "tenant required"
+      assert {:error, %TenantRequired{resource: VectorDoc}} = result
     end
 
     test "a VALID hybrid stash reaches scope_mode (kind+shape pass) → :tenant_required with no tenant" do
       result = run(vquery(tenant: nil, vector_search: @hybrid))
-      assert {:error, _} = result
-      assert message(result) =~ "tenant required"
+      assert {:error, %TenantRequired{resource: VectorDoc}} = result
     end
 
     test "spurious offset: 0 is treated as unset (does NOT trigger the paging reject)" do
       # offset 0 passes the paging guard, so the read reaches scope_mode; on the no-tenant path it
       # then fails at :tenant_required — proving offset 0 did NOT reject on paging grounds.
       result = run(vquery(tenant: nil, offset: 0))
-      assert {:error, _} = result
-      assert message(result) =~ "tenant required"
-      refute message(result) =~ "limit/offset"
+      assert {:error, %TenantRequired{resource: VectorDoc}} = result
     end
   end
 

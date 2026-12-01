@@ -825,7 +825,9 @@ defmodule AshArcadic.DataLayer do
          {:ok, rows} <- run_vector_search(conn, query, resource, vs, tenant_pred) do
       decode_neighbor_rows(conn, query, resource, vs.kind, tenant_pred, rows)
     else
-      {:error, atom} when is_atom(atom) -> {:error, vector_error(atom)}
+      {:error, :tenant_required} -> tenant_required(resource)
+      {:error, :transaction_begin_failed} -> transaction_begin_failure()
+      {:error, reason} when is_atom(reason) -> {:error, vector_failed("vector search failed")}
       {:error, other} -> {:error, other}
     end
   end
@@ -1239,12 +1241,6 @@ defmodule AshArcadic.DataLayer do
 
   defp vector_failed(reason),
     do: QueryFailed.exception(query: "ArcadeDB vector search", reason: reason)
-
-  # Wraps a bare scope/conn error atom value-free (read_conn only yields :tenant_required here).
-  defp vector_error(:tenant_required),
-    do: vector_failed("multitenancy tenant required for a vector search")
-
-  defp vector_error(_atom), do: vector_failed("vector search failed")
 
   # Value-free telemetry tag: the vector-search kind, constrained to a KNOWN atom (a crafted stash
   # via set_context could otherwise put an arbitrary caller value in the `kind` slot and echo it into

@@ -11,6 +11,14 @@ defmodule AshArcadic.Preparations.VectorSearchTest do
              VectorSearch.init(index: :embedding, allow_global: true)
   end
 
+  test "fusion weights must be a proper list of numbers" do
+    assert {:ok, [1, 0.5]} = VectorSearch.validate_weights([1, 0.5])
+
+    for weights <- [1, [1, :invalid], [1 | :invalid]] do
+      assert {:error, "weights must be a list of numbers"} = VectorSearch.validate_weights(weights)
+    end
+  end
+
   defmodule Doc do
     use Ash.Resource,
       domain: AshArcadic.Test.Domain,
