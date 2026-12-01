@@ -36,7 +36,7 @@ defmodule AshArcadic.Changes.EdgeCypher do
   # destinations must have a single-attribute PK.
   def destination_pk!(resource) do
     case Ash.Resource.Info.primary_key(resource) do
-      [single] -> single |> to_string() |> Identifier.validate!()
+      [single] -> resource |> Info.property_name(single) |> Identifier.validate!()
       _ -> raise ArgumentError, "edge destinations must have a single-attribute primary key"
     end
   end
@@ -68,7 +68,7 @@ defmodule AshArcadic.Changes.EdgeCypher do
     resource
     |> Ash.Resource.Info.primary_key()
     |> Map.new(fn f ->
-      {to_string(f), Cast.serialize_value(Map.get(record, f), Map.get(types, f))}
+      {Info.property_name(resource, f), Cast.serialize_value(Map.get(record, f), Map.get(types, f))}
     end)
   end
 

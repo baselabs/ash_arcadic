@@ -30,6 +30,11 @@ _An Ash DataLayer for ArcadeDB (native OpenCypher over HTTP)._
 - **Parameters only.** Every value reaches ArcadeDB as a bound `$param` via
   `arcadic`; identifiers (labels, db names) are allowlist-validated. No string
   interpolation into Cypher.
+- **Physical property names.** An attribute's `source:` names its stored property.
+  Use attribute names in Ash filters, sorts, identities, relationships, and index
+  declarations. Create the physical vector and full-text indexes over the corresponding
+  stored property names in the host migration. Explicit edge property names describe the
+  edge schema directly. See the [upgrade guide](documentation/upgrading.md#attribute-sources).
 - **Wire-encodable values only.** Written property values must be JSON-encodable.
   Ash dumps values to their declared native storage representation before wire
   encoding. Binary storage uses standard base64, recursively through arrays.

@@ -17,6 +17,7 @@ defmodule AshArcadic.Aggregate do
   """
 
   alias AshArcadic.Cast
+  alias AshArcadic.DataLayer.Info
   alias AshArcadic.Identifier
   alias AshArcadic.Query
   alias AshArcadic.Query.Filter
@@ -130,9 +131,12 @@ defmodule AshArcadic.Aggregate do
          :ok <- guard_sort(agg),
          {:ok, query, agg_clause} <- translate_agg_filter(base, agg) do
       label = Identifier.validate!(base.label)
-      order = order_prefix(agg)
-      {expr, companion} = return_expr(agg, "agg0")
-      expr = append_first_companion(expr, companion, agg)
+      order = order_prefix(agg, base.resource)
+      storage_agg =
+        if agg.field, do: %{agg | field: Info.property_name(base.resource, agg.field)}, else: agg
+
+      {expr, companion} = return_expr(storage_agg, "agg0")
+      expr = append_first_companion(expr, companion, storage_agg)
 
       cypher =
         if base.distinct == [] do
@@ -236,17 +240,17 @@ defmodule AshArcadic.Aggregate do
 
   # ORDER BY prefix for :first (uses the aggregate's query.sort; empty → no prefix,
   # first is arbitrary per Ash). Only :first needs a WITH-projection before RETURN.
-  defp order_prefix(%Ash.Query.Aggregate{kind: :first, query: %{sort: [_ | _] = sort}}) do
+  defp order_prefix(%Ash.Query.Aggregate{kind: :first, query: %{sort: [_ | _] = sort}}, resource) do
     order =
       Enum.map_join(sort, ", ", fn {field, dir} ->
         d = if dir == :desc, do: "DESC", else: "ASC"
-        "n.#{ident(field)} #{d}"
+        "n.#{ident(Info.property_name(resource, field))} #{d}"
       end)
 
     " WITH n ORDER BY #{order}"
   end
 
-  defp order_prefix(_agg), do: ""
+  defp order_prefix(_agg, _resource), do: ""
 
   defp build_where([]), do: ""
   defp build_where(parts), do: " WHERE " <> Enum.join(parts, " AND ")

@@ -383,7 +383,7 @@ defmodule AshArcadic.ManualRelationships.Traverse do
          {:ok, conn} <- resolve_conn(source, database, context),
          src_pkey = Ash.Resource.Info.primary_key(source),
          src_types = Info.attribute_types(source),
-         ids = records |> Enum.map(&encode_id(&1, src_pkey, src_types)) |> Enum.uniq(),
+         ids = records |> Enum.map(&encode_id(&1, source, src_pkey, src_types)) |> Enum.uniq(),
          :ok <- check_ids_encodable(ids) do
       spec = %{
         direction: direction,
@@ -392,8 +392,8 @@ defmodule AshArcadic.ManualRelationships.Traverse do
         max_depth: max_depth,
         src_label: Info.label(source),
         dest_label: Info.label(dest),
-        src_pkey: src_pkey,
-        dest_pk: dest_pk,
+        src_pkey: Enum.map(src_pkey, &Info.property_name(source, &1)),
+        dest_pk: Info.property_name(dest, dest_pk),
         tenant_attr: tenant_attr,
         tenant: tenant,
         per_hop_scope?: not is_nil(tenant_attr),
@@ -592,9 +592,10 @@ defmodule AshArcadic.ManualRelationships.Traverse do
   # holding invalid UTF-8, is NOT (serialize_value base64s only TOP-LEVEL binary-storage
   # values) — `check_ids_encodable/1` is the fail-closed backstop before the wire. The
   # RETURN side coerces back via Cast.load_value.
-  defp encode_id(record, src_pkey, src_types) do
+  defp encode_id(record, resource, src_pkey, src_types) do
     Map.new(src_pkey, fn field ->
-      {to_string(field), Cast.serialize_value(Map.get(record, field), Map.get(src_types, field))}
+      {Info.property_name(resource, field),
+       Cast.serialize_value(Map.get(record, field), Map.get(src_types, field))}
     end)
   end
 
@@ -695,7 +696,7 @@ defmodule AshArcadic.ManualRelationships.Traverse do
 
   defp attr(resource) do
     if strategy(resource) == :attribute do
-      to_string(Ash.Resource.Info.multitenancy_attribute(resource))
+      Info.property_name(resource, Ash.Resource.Info.multitenancy_attribute(resource))
     end
   end
 end

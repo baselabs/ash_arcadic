@@ -84,7 +84,21 @@ defmodule AshArcadic.DataLayer.Info do
     resource
     |> ResourceInfo.attributes()
     |> Enum.reject(&(&1.name in skip))
-    |> Map.new(&{&1.name, Atom.to_string(&1.name)})
+    |> Map.new(&{&1.name, property_name(&1)})
+  end
+
+  @doc false
+  def property_name(%{name: name} = attribute),
+    do: to_string(Map.get(attribute, :source) || name)
+
+  @doc false
+  def property_name(nil, field), do: field
+
+  def property_name(resource, field) do
+    case ResourceInfo.attribute(resource, field) do
+      nil -> field
+      attribute -> property_name(attribute)
+    end
   end
 
   @spec attribute_types(Ash.Resource.t()) :: %{atom() => {Ash.Type.t(), keyword()}}

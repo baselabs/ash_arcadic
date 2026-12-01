@@ -12,6 +12,25 @@ is a compatibility commitment for the documented surface: the `arcade do … end
 error structs, the telemetry event names + metadata allowlist, and the config
 knobs. Breaking changes ship as a new major with an entry here.
 
+## 2.x → 3.0.0
+
+### Attribute sources
+
+A stored attribute now uses its Ash `source:` as its ArcadeDB property name.
+Earlier versions used the attribute name even when a different source was declared.
+Ash actions, relationship declarations, expressions, and backfill calls continue to
+use attribute names.
+
+Before upgrading a graph with renamed sources, pause reads and writes and take a
+consistent backup. For every affected vertex type in every database, migrate the
+old property to its declared source. Include properties used as primary keys,
+identities, relationship keys, and tenant discriminators. Migrate the discriminator
+stamps on edges created by AshArcadic as well. Check for conflicting values under
+the destination property name before copying. Recreate constraints and indexes,
+including vector and full-text indexes, over the new properties and update any raw
+Cypher or host migrations that reference them. Verify the migrated graph, then
+resume traffic with the new version.
+
 ## 2.0.x → 2.1.0
 
 The optional CDC sink now accepts Replicant 2 as well as 1.6. A host can stay on

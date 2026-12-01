@@ -70,7 +70,7 @@ defmodule AshArcadic.Query.Expression do
         %Query{resource: r} = query
       ) do
     if ref_ok?(r, attr) do
-      {:ok, query, "n.#{Identifier.validate!(to_string(attr.name))}"}
+      {:ok, query, "n.#{Identifier.validate!(Info.property_name(attr))}"}
     else
       {:error, unsupported(:ref, attr.name)}
     end

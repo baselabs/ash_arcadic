@@ -108,7 +108,7 @@ defmodule AshArcadic.Query.Write do
     with {:ok, hydrated} <-
            Ash.Filter.hydrate_refs(expr, %{resource: q.resource, public?: false}),
          {:ok, q, rhs} <- translate_typed_rhs(hydrated, field, q) do
-      name = field |> to_string() |> Identifier.validate!()
+      name = q.resource |> Info.property_name(field) |> Identifier.validate!()
       {:ok, "n.#{name} = #{rhs}", q}
     else
       {:error, %UnsupportedFilter{}} = err -> err
@@ -155,7 +155,7 @@ defmodule AshArcadic.Query.Write do
         changeset.attributes
         |> Enum.reject(fn {key, _value} -> key in skip end)
         |> Map.new(fn {key, value} ->
-          {Atom.to_string(key), Cast.serialize_value(value, Map.get(types, key))}
+          {Info.property_name(resource, key), Cast.serialize_value(value, Map.get(types, key))}
         end)
 
       {:ok, map}

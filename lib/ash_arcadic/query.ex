@@ -138,7 +138,7 @@ defmodule AshArcadic.Query do
         ["MATCH (n:#{label})"] ++
           build_where_clause(where_parts) ++
           ["RETURN n"] ++
-          build_order_by(query.sort) ++
+          build_order_by(query.sort, query.resource) ++
           build_skip(query.offset) ++
           build_limit(query.limit)
       else
@@ -221,7 +221,7 @@ defmodule AshArcadic.Query do
         build_where_clause(where_parts) ++
         combination_distinct_collect(query) ++
         ["RETURN n"] ++
-        build_order_by(query.sort) ++
+        build_order_by(query.sort, query.resource) ++
         build_skip(query.offset) ++
         build_limit(query.limit)
 
@@ -236,7 +236,7 @@ defmodule AshArcadic.Query do
       ["MATCH (n:#{label})"] ++
         build_where_clause(rk_filters) ++
         ["RETURN n"] ++
-        build_order_by(branch.sort) ++
+        build_order_by(branch.sort, branch.resource) ++
         build_skip(branch.offset) ++
         build_limit(branch.limit)
 
@@ -280,12 +280,12 @@ defmodule AshArcadic.Query do
   # NOTE: outer-distinct-over-a-native-combination keeps an arbitrary representative per group — it does
   # NOT honor distinct_sort (the union output has no stable pre-collect order to select by). Consistent
   # with the probe and spec §7.2; acceptable for whole-vertex DISTINCT-ON. Documented in usage-rules (T7).
-  defp combination_distinct_collect(%{distinct: distinct}) do
+  defp combination_distinct_collect(%{distinct: distinct, resource: resource}) do
     with_keys =
       distinct
       |> Enum.with_index()
       |> Enum.map(fn {{field, _dir}, i} ->
-        "n.#{AshArcadic.Identifier.validate!(field)} AS __d#{i}"
+        "n.#{validated_property(resource, field)} AS __d#{i}"
       end)
 
     ["WITH " <> Enum.join(with_keys ++ ["collect(n)[0] AS n"], ", ")]
@@ -305,7 +305,7 @@ defmodule AshArcadic.Query do
       build_where_clause(where_parts) ++
       distinct_stage_parts(query) ++
       ["RETURN n"] ++
-      build_order_by(query.sort) ++
+      build_order_by(query.sort, query.resource) ++
       build_skip(query.offset) ++
       build_limit(query.limit)
   end
@@ -322,11 +322,13 @@ defmodule AshArcadic.Query do
       query.distinct
       |> Enum.with_index()
       |> Enum.map(fn {{field, _dir}, i} ->
-        "n.#{AshArcadic.Identifier.validate!(field)} AS __d#{i}"
+        "n.#{validated_property(query.resource, field)} AS __d#{i}"
       end)
 
     rep_order = if query.distinct_sort == [], do: query.sort, else: query.distinct_sort
-    rep_stage = if rep_order == [], do: [], else: ["WITH n"] ++ build_order_by(rep_order)
+    rep_stage =
+      if rep_order == [], do: [], else: ["WITH n"] ++ build_order_by(rep_order, query.resource)
+
 
     rep_stage ++ ["WITH " <> Enum.join(with_keys ++ ["collect(n)[0] AS n"], ", ")]
   end
@@ -341,7 +343,8 @@ defmodule AshArcadic.Query do
 
   def paging_stage_parts(%__MODULE__{} = query) do
     ["WITH n"] ++
-      build_order_by(query.sort) ++ build_skip(query.offset) ++ build_limit(query.limit)
+      build_order_by(query.sort, query.resource) ++
+      build_skip(query.offset) ++ build_limit(query.limit)
   end
 
   defp next_param_key(params, n) do
@@ -373,19 +376,24 @@ defmodule AshArcadic.Query do
   defp build_where_clause([]), do: []
   defp build_where_clause(parts), do: ["WHERE " <> Enum.join(parts, " AND ")]
 
-  defp build_order_by([]), do: []
+  defp build_order_by([], _resource), do: []
 
-  defp build_order_by(sort_clauses) do
-    ["ORDER BY " <> Enum.map_join(sort_clauses, ", ", &order_fragment/1)]
+  defp build_order_by(sort_clauses, resource) do
+    ["ORDER BY " <> Enum.map_join(sort_clauses, ", ", &order_fragment(&1, resource))]
   end
 
   # An expression sort fragment is already parameterized Cypher (Expression validated the identifier
   # via its Ref guard). A field fragment is `n.<field>` (identifier-validated).
-  defp order_fragment({:expr, cypher, direction}), do: order_by_expr(cypher, direction)
+  defp order_fragment({:expr, cypher, direction}, _resource), do: order_by_expr(cypher, direction)
 
-  defp order_fragment({field, direction}) do
-    field = AshArcadic.Identifier.validate!(field)
-    order_by_expr("n.#{field}", direction)
+  defp order_fragment({field, direction}, resource) do
+    order_by_expr("n.#{validated_property(resource, field)}", direction)
+  end
+
+  defp validated_property(resource, field) do
+    resource
+    |> AshArcadic.DataLayer.Info.property_name(field)
+    |> AshArcadic.Identifier.validate!()
   end
 
   # ArcadeDB native nil placement is ASC → nulls-LAST, DESC → nulls-FIRST (probe-verified), which

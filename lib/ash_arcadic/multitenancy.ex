@@ -51,7 +51,9 @@ defmodule AshArcadic.Multitenancy do
           value = apply(module, function, [normalized | args])
           stored = Cast.serialize_value(value, Map.get(Info.attribute_types(resource), attr))
 
-          if is_nil(stored), do: {:error, :tenant_required}, else: {:ok, {attr, stored}}
+          if is_nil(stored),
+            do: {:error, :tenant_required},
+            else: {:ok, {Info.property_name(resource, attr), stored}}
       end
     else
       {:ok, nil}

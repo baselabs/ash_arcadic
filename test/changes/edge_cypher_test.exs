@@ -59,7 +59,7 @@ defmodule AshArcadic.Changes.EdgeCypherTest do
     assert {:ok, %{dest: {attr, bound}}} =
              EdgeCypher.tenant_spec(AshArcadic.Test.Unlabelled, edge, changeset)
 
-    assert attr == :org_id
+    assert attr == "org_id"
     assert bound == "acme"
   end
 
@@ -69,7 +69,7 @@ defmodule AshArcadic.Changes.EdgeCypherTest do
     changeset = Ash.Changeset.set_tenant(Ash.Changeset.new(source), tenant)
     edge = %AshArcadic.Edge{name: :x, destination: EdgeAttrPerson}
 
-    assert {:ok, %{src: {:org_id, "acme"}, dest: {:tenant, "edge_acme"}}} =
+    assert {:ok, %{src: {"org_id", "acme"}, dest: {"tenant", "edge_acme"}}} =
              EdgeCypher.tenant_spec(source, edge, changeset)
   end
 

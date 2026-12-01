@@ -394,7 +394,7 @@ defmodule AshArcadic.Query.Filter do
     end
   end
 
-  defp identifier(attr), do: attr.name |> to_string() |> Identifier.validate!()
+  defp identifier(attr), do: attr |> Info.property_name() |> Identifier.validate!()
 
   defp cast_value(value, attr),
     do: Cast.serialize_value(value, {attr_type(attr), attr_constraints(attr)})

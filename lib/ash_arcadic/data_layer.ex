@@ -229,6 +229,7 @@ defmodule AshArcadic.DataLayer do
     transformers: [AshArcadic.DataLayer.Transformers.EnsureLabelled],
     verifiers: [
       AshArcadic.DataLayer.Verifiers.ValidateLabelFormat,
+      AshArcadic.DataLayer.Verifiers.ValidatePropertyNames,
       AshArcadic.DataLayer.Verifiers.ValidateDatabase,
       AshArcadic.DataLayer.Verifiers.ValidateSensitive,
       AshArcadic.DataLayer.Verifiers.ValidateSkip,
@@ -1056,7 +1057,7 @@ defmodule AshArcadic.DataLayer do
     type = to_string(Info.label(resource))
 
     if query.filters == [] and is_nil(query.expression) and is_nil(tenant_pred) do
-      run_vector_kind(conn, type, vs, [])
+      run_vector_kind(conn, resource, type, vs, [])
     else
       vector_candidate_search(conn, query, type, vs, tenant_pred)
     end
@@ -1089,7 +1090,7 @@ defmodule AshArcadic.DataLayer do
              vector_failed("scoped candidate set exceeds max_vector_candidates; narrow the read")}
 
           true ->
-            run_vector_kind(conn, type, vs, filter: rids)
+            run_vector_kind(conn, query.resource, type, vs, filter: rids)
         end
 
       {:error, %QueryFailed{} = gate_error} ->
@@ -1109,12 +1110,12 @@ defmodule AshArcadic.DataLayer do
   # raised `Jason.EncodeError` echoing the bytes). `safe_vector_call` turns the raises into a
   # value-free error; the typed errors redact through `wrap_vector/1` (the redaction-fail-path
   # class: a value-free wrapper on a new raising sink).
-  defp run_vector_kind(conn, type, %{kind: :dense} = vs, filter_opts) do
+  defp run_vector_kind(conn, resource, type, %{kind: :dense} = vs, filter_opts) do
     safe_vector_call(fn ->
       Arcadic.Vector.neighbors(
         conn,
         type,
-        to_string(vs.index),
+        Info.property_name(resource, vs.index),
         vs.query_vector,
         vs.k,
         filter_opts ++ vs.opts
@@ -1122,13 +1123,13 @@ defmodule AshArcadic.DataLayer do
     end)
   end
 
-  defp run_vector_kind(conn, type, %{kind: :sparse} = vs, filter_opts) do
+  defp run_vector_kind(conn, resource, type, %{kind: :sparse} = vs, filter_opts) do
     safe_vector_call(fn ->
       Arcadic.Vector.sparse_neighbors(
         conn,
         type,
-        to_string(vs.tokens_property),
-        to_string(vs.weights_property),
+        Info.property_name(resource, vs.tokens_property),
+        Info.property_name(resource, vs.weights_property),
         vs.query_tokens,
         vs.query_weights,
         vs.k,
@@ -1137,20 +1138,20 @@ defmodule AshArcadic.DataLayer do
     end)
   end
 
-  defp run_vector_kind(conn, type, %{kind: :fulltext} = vs, filter_opts) do
+  defp run_vector_kind(conn, resource, type, %{kind: :fulltext} = vs, filter_opts) do
     safe_vector_call(fn ->
       Arcadic.FullText.search(
         conn,
         type,
-        Enum.map(vs.properties, &Atom.to_string/1),
+        Enum.map(vs.properties, &Info.property_name(resource, &1)),
         vs.text_query,
         filter_opts ++ [limit: vs.k, with_score: true]
       )
     end)
   end
 
-  defp run_vector_kind(conn, type, %{kind: :hybrid} = vs, filter_opts) do
-    specs = Enum.map(vs.arms, &fuse_arm_spec(type, &1))
+  defp run_vector_kind(conn, resource, type, %{kind: :hybrid} = vs, filter_opts) do
+    specs = Enum.map(vs.arms, &fuse_arm_spec(resource, type, &1))
     safe_vector_call(fn -> Arcadic.Vector.fuse(conn, specs, filter_opts ++ vs.opts) end)
   end
 
@@ -1174,10 +1175,10 @@ defmodule AshArcadic.DataLayer do
   # S3 plan-review: the DENSE fuse arm is the UNTAGGED `{type, property, vec, k}` tuple — a tagged
   # `{:dense, …}` falls to arcadic's raising fallback (`vector.ex:426`); type/property MUST be strings
   # (`is_binary`-guarded). Sparse/fulltext arms are tagged.
-  defp fuse_arm_spec(type, %{kind: :dense, property: p, query_vector: qv, k: k}),
-    do: {type, to_string(p), qv, k}
+  defp fuse_arm_spec(resource, type, %{kind: :dense, property: p, query_vector: qv, k: k}),
+    do: {type, Info.property_name(resource, p), qv, k}
 
-  defp fuse_arm_spec(type, %{
+  defp fuse_arm_spec(resource, type, %{
          kind: :sparse,
          tokens_property: tp,
          weights_property: wp,
@@ -1185,10 +1186,12 @@ defmodule AshArcadic.DataLayer do
          query_weights: qw,
          k: k
        }),
-       do: {:sparse, type, to_string(tp), to_string(wp), qt, qw, k}
+       do:
+         {:sparse, type, Info.property_name(resource, tp), Info.property_name(resource, wp), qt,
+          qw, k}
 
-  defp fuse_arm_spec(type, %{kind: :fulltext, properties: props, text_query: text, k: k}),
-    do: {:fulltext, type, Enum.map(props, &Atom.to_string/1), text, k}
+  defp fuse_arm_spec(resource, type, %{kind: :fulltext, properties: props, text_query: text, k: k}),
+    do: {:fulltext, type, Enum.map(props, &Info.property_name(resource, &1)), text, k}
 
   # Composes `n.<attr> = $vtenant` from the resource's multitenancy attribute + the ToTenant-normalized
   # tenant (S9P2 CV-5), mirroring update_many_scope/3. The attribute NAME is identifier-validated;
@@ -1207,7 +1210,7 @@ defmodule AshArcadic.DataLayer do
     # is a no-op for every ALLOWED discriminator today — kept for correctness and to stay closed if
     # that verifier ever changes. See project memory vector_search_self_injection_and_stash_validation.
     value = Cast.serialize_value(raw, Info.attribute_types(resource)[attr])
-    attr_name = attr |> to_string() |> AshArcadic.Identifier.validate!()
+    attr_name = validated_property(resource, attr)
     {"n.#{attr_name} = $vtenant", %{"vtenant" => value}}
   end
 
@@ -2291,7 +2294,7 @@ defmodule AshArcadic.DataLayer do
   # (upsert_atomic_set → Write.atomic_fragments guards the LHS on BOTH phases, spec §7.1).
   defp run_bulk_upsert(resource, [{rep_changeset, _} | _] = entries, options, identity_keys) do
     return_records? = Map.get(options, :return_records?, false)
-    identity_key_strings = Enum.map(identity_keys, &Atom.to_string/1)
+    identity_key_strings = Enum.map(identity_keys, &Info.property_name(resource, &1))
 
     rows =
       Enum.map(entries, fn {changeset, all_props} ->
@@ -2323,7 +2326,7 @@ defmodule AshArcadic.DataLayer do
          :ok <- encode_gate(resource, params, CreateFailed),
          {:ok, conn} <- bulk_conn(resource, entries) do
       label = validated_label(resource)
-      merge_pattern = bulk_merge_pattern(identity_keys)
+      merge_pattern = bulk_merge_pattern(resource, identity_keys)
 
       cypher =
         "UNWIND $rows AS r MERGE (n:#{label} #{merge_pattern}) " <>
@@ -2354,10 +2357,10 @@ defmodule AshArcadic.DataLayer do
   # (only the field NAME is interpolated), each value read TOP-LEVEL off the unwound `r`
   # (NEVER interpolated). Composite identities supported. Distinct from the single-row
   # `merge_identity/3`'s `$mk_<key>` bound form: the values ride inside `$rows`.
-  defp bulk_merge_pattern(identity_keys) do
+  defp bulk_merge_pattern(resource, identity_keys) do
     "{" <>
       Enum.map_join(identity_keys, ", ", fn key ->
-        k = key |> to_string() |> AshArcadic.Identifier.validate!()
+        k = validated_property(resource, key)
         "#{k}: r.#{k}"
       end) <> "}"
   end
@@ -2719,7 +2722,7 @@ defmodule AshArcadic.DataLayer do
 
     {pairs, params} =
       Enum.reduce(identity_keys, {[], %{}}, fn key, {pairs, params} ->
-        field = key |> to_string() |> AshArcadic.Identifier.validate!()
+        field = validated_property(resource, key)
 
         value =
           Cast.serialize_value(Ash.Changeset.get_attribute(changeset, key), Map.get(types, key))
@@ -2742,7 +2745,7 @@ defmodule AshArcadic.DataLayer do
     |> Ash.Changeset.set_on_upsert(identity_keys)
     |> Enum.reject(fn {key, _value} -> key in identity_keys or key in skip end)
     |> Map.new(fn {key, value} ->
-      {Atom.to_string(key), Cast.serialize_value(value, Map.get(types, key))}
+      {Info.property_name(resource, key), Cast.serialize_value(value, Map.get(types, key))}
     end)
   end
 
@@ -2775,7 +2778,7 @@ defmodule AshArcadic.DataLayer do
       {:ok, conn} ->
         label = validated_label(resource)
         pk = pk_pairs(resource, changeset)
-        {where_clause, match_params} = pk_match_clause(pk)
+        {where_clause, match_params} = pk_match_clause(resource, pk)
         params0 = Map.put(match_params, "set", changed)
 
         case changeset_where(changeset, where_clause, params0) do
@@ -2991,7 +2994,7 @@ defmodule AshArcadic.DataLayer do
       {:ok, conn} ->
         label = validated_label(resource)
         pk = pk_pairs(resource, changeset)
-        {where_clause, match_params} = pk_match_clause(pk)
+        {where_clause, match_params} = pk_match_clause(resource, pk)
 
         case changeset_where(changeset, where_clause, match_params) do
           {:ok, full_where, params} ->
@@ -3191,14 +3194,14 @@ defmodule AshArcadic.DataLayer do
 
   # PK WHERE clause + `$match_<key>` params (keys identifier-validated, values
   # parameterized). `$set`/`$paramN` never collide with the `match_` prefix.
-  defp pk_match_clause([]) do
+  defp pk_match_clause(_resource, []) do
     raise ArgumentError, "AshArcadic requires a primary key to match on for update/destroy"
   end
 
-  defp pk_match_clause(pk_pairs) do
+  defp pk_match_clause(resource, pk_pairs) do
     {clauses, params} =
       Enum.reduce(pk_pairs, {[], %{}}, fn {field, value}, {clauses, params} ->
-        key = field |> to_string() |> AshArcadic.Identifier.validate!()
+        key = validated_property(resource, field)
         param = "match_#{key}"
         {["n.#{key} = $#{param}" | clauses], Map.put(params, param, value)}
       end)
@@ -3319,7 +3322,7 @@ defmodule AshArcadic.DataLayer do
         # collide with a same-named PK carried TOP-LEVEL (a PK named `:set` — `Arcadic.Identifier`
         # requires a leading letter, so the container `__arcadic_set__` is unreachable as a field name).
         Map.put(
-          pk_row_key(changeset, pk, types),
+          pk_row_key(resource, changeset, pk, types),
           "__arcadic_set__",
           changeset_to_properties(resource, changeset)
         )
@@ -3329,7 +3332,7 @@ defmodule AshArcadic.DataLayer do
     # check, NOT an encode gate. JSON-encodability of every wire value (row `set` maps, atomic/filter
     # $paramN, $tenant) is gated ONCE on the final params in run_update_many, symmetric with
     # update_query's single encode_gate (AGENTS.md Rule 4).
-    if disc && Enum.any?(rows, &Map.has_key?(&1["__arcadic_set__"], Atom.to_string(disc))) do
+    if disc && Enum.any?(entries, &Map.has_key?(&1.attributes, disc)) do
       {:error,
        UpdateFailed.exception(
          resource: resource,
@@ -3400,7 +3403,7 @@ defmodule AshArcadic.DataLayer do
     pattern =
       "{" <>
         Enum.map_join(pk, ", ", fn k ->
-          kk = k |> to_string() |> AshArcadic.Identifier.validate!()
+          kk = validated_property(resource, k)
           "#{kk}: r.#{kk}"
         end) <> "}"
 
@@ -3408,8 +3411,8 @@ defmodule AshArcadic.DataLayer do
       :attribute ->
         attr = Ash.Resource.Info.multitenancy_attribute(resource)
         {m, f, a} = Ash.Resource.Info.multitenancy_parse_attribute(resource)
-        value = apply(m, f, [tenant | a])
-        attr_name = attr |> to_string() |> AshArcadic.Identifier.validate!()
+        value = Cast.serialize_value(apply(m, f, [tenant | a]), Info.attribute_types(resource)[attr])
+        attr_name = validated_property(resource, attr)
         {pattern, "n.#{attr_name} = $tenant", %{"tenant" => value}}
 
       _ ->
@@ -3419,10 +3422,10 @@ defmodule AshArcadic.DataLayer do
 
   # [{"<pk_field>" => serialized_original_value}] — the identity of each row. get_data/2 (the STORED
   # key), never the pending value: a writable PK in `accept` would make the MATCH miss the row.
-  defp pk_row_key(changeset, pk, types) do
+  defp pk_row_key(resource, changeset, pk, types) do
     Map.new(pk, fn field ->
       value = Ash.Changeset.get_data(changeset, field)
-      {Atom.to_string(field), Cast.serialize_value(value, Map.get(types, field))}
+      {Info.property_name(resource, field), Cast.serialize_value(value, Map.get(types, field))}
     end)
   end
 
@@ -3495,7 +3498,7 @@ defmodule AshArcadic.DataLayer do
     changeset.attributes
     |> Enum.reject(fn {key, _value} -> key in skip end)
     |> Map.new(fn {key, value} ->
-      {Atom.to_string(key), Cast.serialize_value(value, Map.get(types, key))}
+      {Info.property_name(resource, key), Cast.serialize_value(value, Map.get(types, key))}
     end)
   end
 
@@ -3658,6 +3661,9 @@ defmodule AshArcadic.DataLayer do
 
   defp validated_label(resource),
     do: resource |> Info.label() |> AshArcadic.Identifier.validate!()
+
+  defp validated_property(resource, field),
+    do: resource |> Info.property_name(field) |> AshArcadic.Identifier.validate!()
 
   defp tenant?(changeset), do: not is_nil(Map.get(changeset, :to_tenant))
 
