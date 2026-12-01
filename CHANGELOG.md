@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   discriminators.
 - **Breaking:** Reject a blank context tenant before invoking `tenant_database` and return
   Ash's typed tenant-required error.
+- Compile each CDC sink's resolver index from its own domains so sinks sharing a slot name
+  cannot reuse each other's index.
 - Adopt Ash's `mix check` tooling and REUSE licensing.
 
 ## [2.1.0] - 2026-11-29

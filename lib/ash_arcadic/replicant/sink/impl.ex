@@ -18,10 +18,9 @@ if Code.ensure_loaded?(Replicant.Sink) do
     ## Config (`config/1`)
 
     Builds the `AshArcadic.Replicant.Apply.config` map. The `{schema, table} => resource`
-    resolver index is built ONCE from the sink's `domains` and cached in `:persistent_term`
-    keyed by slot (like the `ash_replicant` precedent), so it is not rebuilt per transaction.
-    **Fails closed at build time** on a duplicate/missing `source_table`
-    (`Resolver.build_index/1`'s error tuple): a mis-mapped mirror must not silently start.
+    resolver index is compiled from that sink module's domains. It stays bound to the
+    sink and its slot. **Fails closed at startup** on a duplicate or missing
+    `source_table`: a mis-mapped mirror must not silently start.
     The raised error is value-free (a duplicate/missing `source_table` is a config
     identifier, never a source row value).
 
@@ -72,52 +71,16 @@ if Code.ensure_loaded?(Replicant.Sink) do
     alias AshArcadic.Replicant.Apply
     alias AshArcadic.Replicant.Resolver
 
-    @index_prefix __MODULE__
-
-    @doc """
-    Assemble the `AshArcadic.Replicant.Apply.config` map from the sink's baked
-    `%{domains:, checkpoint:, slot:}`. Builds the resolver index once (cached in
-    `:persistent_term` keyed by slot); raises value-free on a build_index error tuple
-    (a duplicate/missing `source_table` must not silently start).
-    """
-    @spec config(%{domains: [module()], checkpoint: module(), slot: String.t()}) :: Apply.config()
-    def config(%{domains: domains, checkpoint: checkpoint, slot: slot}) do
-      %{
-        resolver_index: resolver_index(slot, domains),
-        checkpoint: checkpoint,
-        slot: slot,
-        authorize?: false
-      }
+    @doc "Build the Apply config from the sink's compiled resolver result."
+    @spec config(map()) :: Apply.config()
+    def config(%{resolver: {:ok, index}, checkpoint: checkpoint, slot: slot}) do
+      %{resolver_index: index, checkpoint: checkpoint, slot: slot, authorize?: false}
     end
 
-    defp resolver_index(slot, domains) do
-      key = {@index_prefix, slot}
-
-      case :persistent_term.get(key, :undefined) do
-        :undefined ->
-          index = build_index!(domains)
-          :persistent_term.put(key, index)
-          index
-
-        index ->
-          index
-      end
-    end
-
-    # Fail closed at build time: a duplicate or missing source_table is a config error the
-    # sink must not silently start past. The reason is NOT interpolated — a `{schema, table}`
-    # source key / resource module is a config identifier, but the boundary stays value-free
-    # by construction (a static message), never rendering a row.
-    defp build_index!(domains) do
-      case Resolver.build_index(domains) do
-        {:ok, index} ->
-          index
-
-        {:error, _reason} ->
-          raise ArgumentError,
-                "ash_arcadic replicant: resolver index build failed (a duplicate or missing " <>
-                  "source_table in the sink's domains) — the sink must not start"
-      end
+    def config(%{resolver: {:error, _reason}}) do
+      raise ArgumentError,
+            "ash_arcadic replicant: resolver index build failed (a duplicate or missing " <>
+              "source_table in the sink's domains) — the sink must not start"
     end
 
     @doc """

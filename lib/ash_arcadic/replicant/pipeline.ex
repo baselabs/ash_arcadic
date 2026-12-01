@@ -78,7 +78,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
     end
 
     @doc """
-    Start the pipeline: force the resolver index build (fail-closed at start on a
+    Start the pipeline: validate the compiled resolver index (fail-closed at start on a
     duplicate/missing source), then wire `Replicant.start_link/1` with the connection,
     publication, slot, sink, and the Ch3 start-mode. Returns `Replicant.start_link/1`'s
     `{:ok, pid} | {:error, reason}`.
@@ -90,9 +90,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
       publication = Keyword.fetch!(opts, :publication)
       %{slot: slot} = raw = sink.__ash_arcadic_replicant_config__()
 
-      # Build (+ cache) the resolver index at START, fail-closed on a duplicate/missing
-      # source, so a mis-mapped mirror fails the host's boot rather than silently starting
-      # and dropping every change of the unmapped table.
+      # Reject an invalid resolver before the pipeline can consume source changes.
       _ = Impl.config(raw)
 
       Replicant.start_link(

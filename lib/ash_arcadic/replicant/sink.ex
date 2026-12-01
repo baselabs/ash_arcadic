@@ -32,9 +32,8 @@ defmodule AshArcadic.ReplicantSink do
   the generated module: `domains`, `checkpoint_resource`, `slot_name`. The
   `AshArcadic.Replicant.Apply.config` map (`resolver_index` + `checkpoint` + `slot` +
   `authorize?: false`) is assembled by `AshArcadic.Replicant.Sink.Impl.config/1`, which
-  builds the resolver index ONCE (cached in `:persistent_term` keyed by slot) and **fails
-  closed at build time** on a duplicate/missing `source_table` — a mis-mapped mirror must
-  not silently start.
+  uses the resolver index compiled into that sink module. A duplicate or missing
+  `source_table` fails closed at pipeline start.
 
   ## `optional: true` compile note
 
@@ -56,6 +55,7 @@ defmodule AshArcadic.ReplicantSink do
   # (Elixir expands aliases using this module's alias table, so the generated consumer
   # code is correctly fully-qualified without the consumer needing its own alias).
   alias AshArcadic.Replicant.Apply
+  alias AshArcadic.Replicant.Resolver
   alias AshArcadic.Replicant.Sink.Impl
 
   @doc false
@@ -67,26 +67,16 @@ defmodule AshArcadic.ReplicantSink do
     quote do
       @behaviour Replicant.Sink
 
-      @doc false
-      # The baked, index-free config the Pipeline reads (domains + slot for the resolver
-      # index build; checkpoint for the Apply config). Mirrors the precedent's
-      # `__ash_replicant_config__/0`.
-      @spec __ash_arcadic_replicant_config__() :: %{
-              domains: [module()],
-              checkpoint: module(),
-              slot: String.t()
-            }
-      def __ash_arcadic_replicant_config__ do
-        %{
-          domains: unquote(domains),
-          checkpoint: unquote(checkpoint_resource),
-          slot: unquote(slot_name)
-        }
-      end
+      @ash_arcadic_replicant_config %{
+        resolver: Resolver.compile_index(unquote(domains)),
+        checkpoint: unquote(checkpoint_resource),
+        slot: unquote(slot_name)
+      }
 
-      # The full `AshArcadic.Replicant.Apply.config` map (resolver_index built once +
-      # cached; authorize?: false). Fails closed at build time on a duplicate/missing
-      # source (`Impl.config/1`).
+      @doc false
+      def __ash_arcadic_replicant_config__, do: @ash_arcadic_replicant_config
+
+      # Reject an invalid compiled index before using the configuration.
       defp __config__, do: Impl.config(__ash_arcadic_replicant_config__())
 
       @impl Replicant.Sink

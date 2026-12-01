@@ -92,8 +92,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
       end
     end
 
-    # Valid config, EMPTY domains: `Impl.config/1` builds (and caches) an empty
-    # index successfully — the success side of the fail-closed boot.
+    # Empty domains compile to a valid, empty resolver index.
     defmodule ValidSink do
       @moduledoc false
       use AshArcadic.ReplicantSink,
@@ -116,7 +115,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
     defmodule FaultSink do
       @moduledoc false
       def __ash_arcadic_replicant_config__,
-        do: %{domains: [], checkpoint: PipelineTest.StubCheckpoint, slot: "pipe_fault"}
+        do: %{resolver: {:ok, %{}}, checkpoint: StubCheckpoint, slot: "pipe_fault"}
 
       def checkpoint, do: raise("checkpoint read fault")
     end
@@ -125,15 +124,6 @@ if Code.ensure_loaded?(Replicant.Sink) do
       connection: [hostname: "standby.invalid"],
       publication: "pub"
     ]
-
-    setup do
-      on_exit(fn ->
-        :persistent_term.erase({AshArcadic.Replicant.Sink.Impl, "pipe_valid"})
-        :persistent_term.erase({AshArcadic.Replicant.Sink.Impl, "pipe_dup"})
-      end)
-
-      :ok
-    end
 
     describe "child_spec/1" do
       test "is a :temporary supervisor child keyed by the sink's slot (a halt stays permanent)" do

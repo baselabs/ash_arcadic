@@ -155,17 +155,19 @@ if Code.ensure_loaded?(Replicant.Sink) do
       end
     end
 
-    describe "Impl.config/1 — fail-closed build (a duplicate/missing source must not silently start)" do
-      test "raises value-free on a duplicate-source index build (never silently starts)" do
-        slot = "sink-dup-#{System.unique_integer([:positive])}"
+    defmodule SameSlotSink do
+      @moduledoc false
+      use AshArcadic.ReplicantSink,
+        checkpoint_resource: StubCheckpoint,
+        slot_name: "sink-empty",
+        domains: [AshArcadic.Test.Replicant.SinkDupDomain]
+    end
 
-        assert_raise ArgumentError, fn ->
-          Impl.config(%{
-            domains: [AshArcadic.Test.Replicant.SinkDupDomain],
-            checkpoint: StubCheckpoint,
-            slot: slot
-          })
-        end
+    test "sinks with the same slot validate their own domain configuration" do
+      assert %{resolver_index: %{}} = Impl.config(EmptySink.__ash_arcadic_replicant_config__())
+
+      assert_raise ArgumentError, ~r/resolver index build failed/, fn ->
+        Impl.config(SameSlotSink.__ash_arcadic_replicant_config__())
       end
     end
 
