@@ -201,15 +201,9 @@ upsert — ArcadeDB's native OpenCypher `MERGE` is verified correct.
 
 ## Development
 
-```bash
-mix deps.get
-mix test                              # unit suite (no server needed)
-ARCADIC_TEST_URL=http://localhost:2480 mix test   # + live ArcadeDB integration
-mix quality                           # format --check-formatted + credo --strict + dialyzer
-```
-
-The integration suite provisions throwaway databases per test module and drops them
-on exit; it never touches existing data.
+GitHub CI runs `mix check` and the live ArcadeDB suite. Maintainers run checks and tests
+through CI. The integration suite provisions throwaway databases per test module and
+drops them on exit. See [Contributing](CONTRIBUTING.md) for the development workflow.
 
 ## Release verification
 

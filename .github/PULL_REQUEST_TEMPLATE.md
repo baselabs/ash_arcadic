@@ -10,15 +10,11 @@ One or two paragraphs: what this PR changes and why.
 
 ## Verification
 
-How the change was proven — please keep the repo's gates honest:
+Share the quick workflow result. The qualification workflow runs the full `mix check`
+static checks, Dialyzer, and the live test suite in GitHub CI.
 
-- [ ] `mix format --check-formatted`
-- [ ] `mix credo --strict`
-- [ ] `mix compile --warnings-as-errors` (dev **and** `MIX_ENV=test`)
-- [ ] `mix test --warnings-as-errors`
-- [ ] `mix test --include integration` against a throwaway ArcadeDB
-      (set `ARCADIC_TEST_URL`; never point tests at a shared database)
-- [ ] `mix dialyzer`
+- [ ] Quick workflow passes for this branch, including the selected `mix check`
+      tools and covering tests against live ArcadeDB
 - [ ] New behavior has a test you watched FAIL for the right reason first
       (red-before-green, or a mutation red-proof for an existing contract)
 

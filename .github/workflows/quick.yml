@@ -4,7 +4,7 @@
 
 name: Quick
 
-# Fast feedback on a work branch before it asks to land: format, compile, credo, then the tests
+# Fast feedback on a work branch before it asks to land: selected mix check tools, then the tests
 # that cover the branch's changes (scripts/quick_tests.exs) against a live ArcadeDB. It is not
 # the landing verdict and nothing waits on it: ci.yml's `qualified` job on `kci/<sha>` is the one
 # verdict, so `kci/**` and the default branch are left out here.
@@ -96,14 +96,8 @@ jobs:
       - name: Install dependencies
         run: mix deps.get --check-locked
 
-      - name: Check formatting
-        run: mix format --check-formatted
-
-      - name: Compile (warnings as errors)
-        run: mix compile --warnings-as-errors
-
-      - name: Credo
-        run: mix credo --strict
+      - name: Run mix check for formatting, compilation, and Credo
+        run: mix check --only compiler --only formatter --only credo
 
       - name: Select the tests that cover this branch
         id: select

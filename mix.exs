@@ -130,7 +130,6 @@ defmodule AshArcadic.MixProject do
 
   defp aliases do
     [
-      quality: ["format --check-formatted", "credo --strict", "dialyzer"],
       credo: "credo --strict",
       sobelow: "sobelow --skip",
       audit: ["deps.unlock --check-unused", "hex.audit", "deps.audit"],

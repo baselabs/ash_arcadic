@@ -41,7 +41,7 @@ spark_locals_without_parens = [
 
 [
   import_deps: [:ash],
-  inputs: ["{mix,.check,.formatter}.exs", "{config,lib,test,scripts}/**/*.{ex,exs}"],
+  inputs: ["{mix,.formatter}.exs", "{config,lib,test,scripts}/**/*.{ex,exs}"],
   locals_without_parens: spark_locals_without_parens,
   export: [locals_without_parens: spark_locals_without_parens]
 ]

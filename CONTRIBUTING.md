@@ -13,31 +13,22 @@ Thank you for your interest in contributing to AshArcadic!
 - **Elixir** 1.18+ and **Erlang/OTP** 27+ (deps resolve from hex, including
   [`arcadic`](https://github.com/baselabs/arcadic)). `.tool-versions` lists the exact builds
   CI runs: the first is the default, the rest are compatibility lanes.
-- **ArcadeDB** for integration tests, at the version CI pins: `docker run -p 2480:2480 \
-  -e JAVA_OPTS="-Darcadedb.server.rootPassword=…" arcadedata/arcadedb:26.11.1`
+- **ArcadeDB** for integration tests. GitHub CI starts the pinned server for each run.
 
 ## Getting Started
 
 ```bash
 git clone https://github.com/baselabs/ash_arcadic.git
 cd ash_arcadic
-mix deps.get
-mix test
 ```
 
 ## Development Workflow
 
 1. Create a feature branch from `main`.
 2. Make your changes with clear, descriptive commit messages.
-3. Ensure all checks pass before opening a PR:
-
-```bash
-mix format
-mix credo --strict
-mix compile --warnings-as-errors
-mix test
-mix dialyzer
-```
+3. Push the work branch and confirm its quick workflow passes before opening a PR.
+   GitHub CI runs `mix check` for the Ash quality checks. The qualification run also
+   runs Dialyzer and the live test suite. Maintainers run checks and tests through CI.
 
 4. Update `CHANGELOG.md` under `[Unreleased]`.
 5. Open a Pull Request against `main`. A maintainer lands an accepted change through
@@ -57,22 +48,17 @@ top to bottom in its own VM, preserving cell bindings and aliases. The runner re
 only the setup cell's `:ash_arcadic` dependency to this checkout; other dependencies
 (including `replicant`) resolve from Hex.
 
-To run the tour against a live ArcadeDB, set `ARCADEDB_URL` and `ARCADEDB_PASSWORD`, then:
-
-```bash
-elixir scripts/run_notebook.exs livebooks/tour.livemd
-```
-
-The tour creates and drops its own throwaway database. It needs HTTP only: no extra
-server plugins or Postgres service. Its Docker recipe matches CI's pinned image.
+To try the tour, open `livebooks/tour.livemd` in Livebook and set `ARCADEDB_URL` and
+`ARCADEDB_PASSWORD` for a live ArcadeDB. The tour uses HTTP and creates and drops its
+own throwaway database. Its Docker recipe matches CI's pinned image.
 
 ## Ash conventions
 
 - This is an Ash **data layer** — a `Spark.Dsl.Extension` implementing the
   `Ash.DataLayer` behaviour. Learn from `ash_postgres`, `ash_sqlite`, and the
   sibling `ash_age`.
-- Ship a `usage-rules.md` (agent/consumer usage rules) and generate DSL docs via
-  `mix spark.cheat_sheets` once the `arcade` DSL section exists.
+- Ship a `usage-rules.md` (agent/consumer usage rules) and regenerate DSL docs when
+  the DSL changes with `mix spark.cheat_sheets --extensions AshArcadic.DataLayer,AshArcadic.Replicant`.
 - Read `AGENTS.md` before touching multitenancy, sensitive-data, or Cypher
   generation code — its Critical Rules are binding.
 

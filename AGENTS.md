@@ -91,10 +91,11 @@ set supported by each lane's Elixir, including a replicant-free host on the floo
 The tests that cover a change run in the quick workflow (`.github/workflows/quick.yml`), not
 on a workstation. Push the work branch (any name except `main` and `kci/*`) and read that
 branch's quick run once it has finished, about four minutes after the push; do not watch
-or poll it. It checks formatting, compiles with warnings as errors, runs credo, and then
-runs the tests `scripts/quick_tests.exs` selects: every changed test file, and every test
-file that names a module from a changed, deleted or renamed library file or from a library
-file that depends on one directly, against a live ArcadeDB. A change to `mix.exs`, `mix.lock`,
+or poll it. It runs `mix check` for formatting, compilation with warnings as errors,
+and strict Credo, then runs the covering tests against a live ArcadeDB.
+`scripts/quick_tests.exs` selects every changed test file and every test file that names a
+module from a changed, deleted, or renamed library file or from a library file that depends
+on one directly. A change to `mix.exs`, `mix.lock`,
 `.tool-versions`, `config/`, the test helper or test support runs the whole suite. A
 newer push to the branch cancels the older run. Ask for the landing only when the
 branch's latest quick run is green. The quick run is not the verdict, and landing does
@@ -123,18 +124,13 @@ script a job calls is bash with `set -euo pipefail`, so a failure behind a pipe 
 A command whose failure must fail the job is never followed by `|| true` and never feeds a check
 through `$(...)` inside `echo` or a `for` list: assign it to a variable first.
 
-```bash
-mix deps.get          # fetch deps (ash, arcadic, … from hex)
-mix format
-mix test
-```
-
-CI runs `mix format --check-formatted`, `mix compile --warnings-as-errors`, `mix credo --strict`,
-`mix audit` (unused locks, Hex retirements, and dependency advisories), `mix dialyzer` and
-`mix docs --warnings-as-errors` on the default toolchain, and `mix compile --force --warnings-as-errors`,
-`mix credo --strict` and `mix test --warnings-as-errors --include integration`
-against a live, digest-pinned ArcadeDB on every Elixir build (`mix quality` bundles format,
-credo and dialyzer). After fetching locked dependencies, `elixir scripts/ci_host_mode.exs`
+`mix check` is the quality command and runs on GitHub-hosted CI on the default toolchain.
+The static job runs compilation with warnings as errors, formatting, strict Credo, dependency
+audits (unused locks, Hex retirements, and security advisories), Sobelow, Spark's generated
+file checks, ExDoc with warnings as errors, and REUSE lint. It runs Dialyzer separately with
+the restored PLT. The compatibility lanes run `mix compile --force --warnings-as-errors`,
+`mix credo --strict`, and `mix test --warnings-as-errors --include integration` against a
+live, digest-pinned ArcadeDB. After fetching locked dependencies, `elixir scripts/ci_host_mode.exs`
 reads every locked dependency's own Elixir requirement: an optional dependency whose chain
 needs a newer Elixir is removed and unlocked in the disposable checkout, and a required one
 fails the build. Lanes whose Elixir satisfies `replicant` run all CDC tests; the floor
@@ -206,13 +202,11 @@ secret. This file points at them and does not copy them.
 ## Testing
 
 - **Unit** (`test/*_test.exs`): DSL/verifier/compilation tests, no server.
-- **Integration** (`test/integration/**`, `@moduletag :integration`): require a
-  live ArcadeDB; gate on `ARCADIC_TEST_URL`, skip when unset. ArcadeDB may not
-  tolerate concurrent transactions on one connection — default integration tests
+- **Integration** (`test/integration/**`, `@moduletag :integration`) requires a
+  live ArcadeDB and skips when `ARCADIC_TEST_URL` is unset. ArcadeDB may not
+  tolerate concurrent transactions on one connection, so default integration tests
   to `async: false` until proven otherwise. CI starts a disposable, digest-pinned
-  server for each run. To run them yourself, start your own server, set
-  `ARCADIC_TEST_URL` and `ARCADIC_TEST_PASSWORD` for it, then run
-  `mix test --include integration`.
+  server and sets `ARCADIC_TEST_URL` and `ARCADIC_TEST_PASSWORD` for the live suite.
 
 - **Notebooks** (`livebooks/**/*.livemd`): run each in its own VM with
   `elixir scripts/run_notebook.exs livebooks/tour.livemd`. The runner preserves cell bindings
