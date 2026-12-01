@@ -78,7 +78,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
     end
 
     @doc """
-    Start the pipeline: validate the compiled resolver index (fail-closed at start on a
+    Start the pipeline: rebuild the resolver index (fail-closed at start on a
     duplicate/missing source), then wire `Replicant.start_link/1` with the connection,
     publication, slot, sink, and the Ch3 start-mode. Returns `Replicant.start_link/1`'s
     `{:ok, pid} | {:error, reason}`.
@@ -88,10 +88,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
       sink = Keyword.fetch!(opts, :sink)
       connection = Keyword.fetch!(opts, :connection)
       publication = Keyword.fetch!(opts, :publication)
-      %{slot: slot} = raw = sink.__ash_arcadic_replicant_config__()
-
-      # Reject an invalid resolver before the pipeline can consume source changes.
-      _ = Impl.config(raw)
+      %{slot: slot} = Impl.config(sink, :refresh)
 
       Replicant.start_link(
         [connection: connection, slot_name: slot, publication: publication, sink: sink] ++

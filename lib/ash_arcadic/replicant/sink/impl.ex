@@ -18,8 +18,8 @@ if Code.ensure_loaded?(Replicant.Sink) do
     ## Config (`config/1`)
 
     Builds the `AshArcadic.Replicant.Apply.config` map. The `{schema, table} => resource`
-    resolver index is compiled from that sink module's domains. It stays bound to the
-    sink and its slot. **Fails closed at startup** on a duplicate or missing
+    resolver index is built at runtime from the sink module's domains and cached
+    by sink module. **Fails closed at startup** on a duplicate or missing
     `source_table`: a mis-mapped mirror must not silently start.
     The raised error is value-free (a duplicate/missing `source_table` is a config
     identifier, never a source row value).
@@ -71,16 +71,30 @@ if Code.ensure_loaded?(Replicant.Sink) do
     alias AshArcadic.Replicant.Apply
     alias AshArcadic.Replicant.Resolver
 
-    @doc "Build the Apply config from the sink's compiled resolver result."
-    @spec config(map()) :: Apply.config()
-    def config(%{resolver: {:ok, index}, checkpoint: checkpoint, slot: slot}) do
-      %{resolver_index: index, checkpoint: checkpoint, slot: slot, authorize?: false}
+    @doc "Build the Apply config, refreshing the resolver index at pipeline startup."
+    @spec config(module(), :cached | :refresh) :: Apply.config()
+    def config(sink, mode \\ :cached) do
+      %{domains: domains, checkpoint: checkpoint, slot: slot} =
+        sink.__ash_arcadic_replicant_config__()
+
+      key = {__MODULE__, sink}
+      cached = if mode == :cached, do: :persistent_term.get(key, nil)
+
+      case cached || build_index(key, domains) do
+        {:ok, index} ->
+          %{resolver_index: index, checkpoint: checkpoint, slot: slot, authorize?: false}
+
+        {:error, _reason} ->
+          raise ArgumentError,
+                "ash_arcadic replicant: resolver index build failed (a duplicate or missing " <>
+                  "source_table in the sink's domains) — the sink must not start"
+      end
     end
 
-    def config(%{resolver: {:error, _reason}}) do
-      raise ArgumentError,
-            "ash_arcadic replicant: resolver index build failed (a duplicate or missing " <>
-              "source_table in the sink's domains) — the sink must not start"
+    defp build_index(key, domains) do
+      result = Resolver.build_index(domains)
+      :persistent_term.put(key, result)
+      result
     end
 
     @doc """

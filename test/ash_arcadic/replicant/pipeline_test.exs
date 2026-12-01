@@ -92,7 +92,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
       end
     end
 
-    # Empty domains compile to a valid, empty resolver index.
+    # Empty domains produce a valid, empty resolver index.
     defmodule ValidSink do
       @moduledoc false
       use AshArcadic.ReplicantSink,
@@ -115,7 +115,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
     defmodule FaultSink do
       @moduledoc false
       def __ash_arcadic_replicant_config__,
-        do: %{resolver: {:ok, %{}}, checkpoint: StubCheckpoint, slot: "pipe_fault"}
+        do: %{domains: [], checkpoint: StubCheckpoint, slot: "pipe_fault"}
 
       def checkpoint, do: raise("checkpoint read fault")
     end
@@ -124,6 +124,14 @@ if Code.ensure_loaded?(Replicant.Sink) do
       connection: [hostname: "standby.invalid"],
       publication: "pub"
     ]
+
+    setup do
+      on_exit(fn ->
+        for sink <- [ValidSink, DupSink, FaultSink] do
+          :persistent_term.erase({AshArcadic.Replicant.Sink.Impl, sink})
+        end
+      end)
+    end
 
     describe "child_spec/1" do
       test "is a :temporary supervisor child keyed by the sink's slot (a halt stays permanent)" do
@@ -164,6 +172,9 @@ if Code.ensure_loaded?(Replicant.Sink) do
 
     describe "start_link/1 — fail-closed boot" do
       test "a duplicate source_table RAISES (the mis-mapped mirror fails the host's boot)" do
+        # An old index for this module must not bypass startup validation.
+        :persistent_term.put({AshArcadic.Replicant.Sink.Impl, DupSink}, {:ok, %{}})
+
         assert_raise ArgumentError, ~r/resolver index build failed/, fn ->
           Pipeline.start_link(@base_opts ++ [sink: DupSink])
         end

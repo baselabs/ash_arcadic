@@ -14,13 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+
 - Supply the caller's context and read-action arguments to traversal preparations before they run.
 - Normalize graph tenants for each endpoint and reject traversals with incompatible stored
   discriminators.
 - **Breaking:** Reject a blank context tenant before invoking `tenant_database` and return
   Ash's typed tenant-required error.
-- Compile each CDC sink's resolver index from its own domains so sinks sharing a slot name
-  cannot reuse each other's index.
+- Build each CDC sink's resolver index at runtime and cache it by sink module so sinks
+  sharing a slot name cannot reuse each other's index.
 - **Breaking:** Use Ash attribute sources as physical ArcadeDB property names. Migrate renamed
   properties and indexes before upgrading.
 - Use the changeset timeout for query-scoped updates and deletes.

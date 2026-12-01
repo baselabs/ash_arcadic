@@ -32,8 +32,8 @@ defmodule AshArcadic.ReplicantSink do
   the generated module: `domains`, `checkpoint_resource`, `slot_name`. The
   `AshArcadic.Replicant.Apply.config` map (`resolver_index` + `checkpoint` + `slot` +
   `authorize?: false`) is assembled by `AshArcadic.Replicant.Sink.Impl.config/1`, which
-  uses the resolver index compiled into that sink module. A duplicate or missing
-  `source_table` fails closed at pipeline start.
+  builds the resolver index from current resource metadata at startup and caches it by
+  sink module. A duplicate or missing `source_table` fails closed at pipeline start.
 
   ## `optional: true` compile note
 
@@ -55,7 +55,6 @@ defmodule AshArcadic.ReplicantSink do
   # (Elixir expands aliases using this module's alias table, so the generated consumer
   # code is correctly fully-qualified without the consumer needing its own alias).
   alias AshArcadic.Replicant.Apply
-  alias AshArcadic.Replicant.Resolver
   alias AshArcadic.Replicant.Sink.Impl
 
   @options Spark.Options.new!(
@@ -84,7 +83,7 @@ defmodule AshArcadic.ReplicantSink do
       sink_options = AshArcadic.ReplicantSink.validate_options!(unquote(opts))
 
       @ash_arcadic_replicant_config %{
-        resolver: Resolver.compile_index(sink_options[:domains]),
+        domains: sink_options[:domains],
         checkpoint: sink_options[:checkpoint_resource],
         slot: sink_options[:slot_name]
       }
@@ -92,8 +91,7 @@ defmodule AshArcadic.ReplicantSink do
       @doc false
       def __ash_arcadic_replicant_config__, do: @ash_arcadic_replicant_config
 
-      # Reject an invalid compiled index before using the configuration.
-      defp __config__, do: Impl.config(__ash_arcadic_replicant_config__())
+      defp __config__, do: Impl.config(__MODULE__)
 
       @impl Replicant.Sink
       def checkpoint do

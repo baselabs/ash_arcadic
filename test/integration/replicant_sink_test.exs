@@ -96,7 +96,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
         AshArcadic.Transaction.clear()
         Arcadic.command!(admin, "MATCH (n:ReplicantSinkMirror) DETACH DELETE n")
         Arcadic.command!(admin, "MATCH (n:ReplicantCheckpoint) DETACH DELETE n")
-        :persistent_term.erase({AshArcadic.Replicant.Sink.Impl, @slot})
+        :persistent_term.erase({AshArcadic.Replicant.Sink.Impl, Sink})
       end
 
       reset.()

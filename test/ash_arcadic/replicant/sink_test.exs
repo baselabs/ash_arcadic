@@ -50,6 +50,15 @@ if Code.ensure_loaded?(Replicant.Sink) do
       def checkpoint, do: raise("checkpoint read fault")
     end
 
+    # Declare the sink before its domain. Mirror metadata is available at runtime.
+    defmodule SameSlotSink do
+      @moduledoc false
+      use AshArcadic.ReplicantSink,
+        checkpoint_resource: StubCheckpoint,
+        slot_name: "sink-empty",
+        domains: [AshArcadic.Test.Replicant.SinkDupDomain]
+    end
+
     # --- Two mirrors claiming the SAME {public, sink_dups} source: the duplicate-source
     # ambiguity `Resolver.build_index/1` fails closed on, which `Impl.config/1` must surface
     # as a raise (a duplicate/missing source must NOT silently start). Read-only, so the
@@ -166,19 +175,16 @@ if Code.ensure_loaded?(Replicant.Sink) do
       end
     end
 
-    defmodule SameSlotSink do
-      @moduledoc false
-      use AshArcadic.ReplicantSink,
-        checkpoint_resource: StubCheckpoint,
-        slot_name: "sink-empty",
-        domains: [AshArcadic.Test.Replicant.SinkDupDomain]
-    end
-
     test "sinks with the same slot validate their own domain configuration" do
-      assert %{resolver_index: %{}} = Impl.config(EmptySink.__ash_arcadic_replicant_config__())
+      on_exit(fn ->
+        :persistent_term.erase({Impl, EmptySink})
+        :persistent_term.erase({Impl, SameSlotSink})
+      end)
+
+      assert %{resolver_index: %{}} = Impl.config(EmptySink)
 
       assert_raise ArgumentError, ~r/resolver index build failed/, fn ->
-        Impl.config(SameSlotSink.__ash_arcadic_replicant_config__())
+        Impl.config(SameSlotSink)
       end
     end
 
@@ -322,8 +328,8 @@ if Code.ensure_loaded?(Replicant.Sink) do
     setup do
       on_exit(fn ->
         AshArcadic.Transaction.clear()
-        :persistent_term.erase({AshArcadic.Replicant.Sink.Impl, "sink-delegation"})
-        :persistent_term.erase({AshArcadic.Replicant.Sink.Impl, "sink-empty-domains"})
+        :persistent_term.erase({AshArcadic.Replicant.Sink.Impl, Sink})
+        :persistent_term.erase({AshArcadic.Replicant.Sink.Impl, EmptyDomainsSink})
       end)
 
       :ok

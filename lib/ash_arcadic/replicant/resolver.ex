@@ -52,17 +52,6 @@ defmodule AshArcadic.Replicant.Resolver do
     |> Enum.reduce_while({:ok, %{}}, &index_resource/2)
   end
 
-  @doc false
-  def compile_index(domains) do
-    Enum.each(domains, &Code.ensure_compiled!/1)
-
-    domains
-    |> Enum.flat_map(&Ash.Domain.Info.resources/1)
-    |> Enum.each(&Code.ensure_compiled!/1)
-
-    build_index(domains)
-  end
-
   @doc """
   Look up the mirror resource for a source `{schema, table}` in an index built by
   `build_index/1`, applying the SAME `nil`-schema → `"public"` default the index
