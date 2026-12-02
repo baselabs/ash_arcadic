@@ -2967,9 +2967,6 @@ defmodule AshArcadic.DataLayer do
   defp transaction_result_tag({:error, %TransactionConflict{}}), do: :error
   defp transaction_result_tag({:error, _}), do: :rollback
 
-  # Ash routes soft destroys through update. A hard delete cannot apply a SET change.
-  defp do_destroy(_resource, %{atomics: [_ | _]}), do: destroy_atomics_error()
-
   defp do_destroy(resource, changeset) do
     case write_conn(resource, changeset) do
       {:ok, conn} ->
@@ -3058,9 +3055,6 @@ defmodule AshArcadic.DataLayer do
     end)
   end
 
-  defp do_destroy_query(_query, %{atomics: [_ | _]}, _resource, _opts),
-    do: destroy_atomics_error()
-
   defp do_destroy_query(query, changeset, resource, opts) do
     cond do
       not bulk_write_scopeable?(query) ->
@@ -3086,14 +3080,6 @@ defmodule AshArcadic.DataLayer do
       true ->
         do_destroy_query_statement(query, changeset, resource, opts)
     end
-  end
-
-  defp destroy_atomics_error do
-    {:error,
-     QueryFailed.exception(
-       query: "ArcadeDB delete query",
-       reason: "atomic changes require an update"
-     )}
   end
 
   defp do_destroy_query_statement(query, changeset, resource, opts) do

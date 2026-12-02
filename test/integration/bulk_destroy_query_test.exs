@@ -8,10 +8,7 @@ defmodule AshArcadic.Integration.BulkDestroyQueryTest do
 
   require Ash.Query
   require Ash.Expr
-
   alias Ash.Query.Combination
-  alias AshArcadic.DataLayer
-  alias AshArcadic.Errors.QueryFailed
   alias AshArcadic.Test.CrudPerson
 
   setup %{admin: admin} do
@@ -33,25 +30,6 @@ defmodule AshArcadic.Integration.BulkDestroyQueryTest do
 
     remaining = CrudPerson |> Ash.read!() |> Enum.map(& &1.id) |> Enum.sort()
     assert remaining == ["p2"]
-  end
-
-  test "query-scoped hard destroy rejects pending SET atomics and preserves matched rows" do
-    operand = "private-bulk-operand"
-
-    changeset =
-      CrudPerson
-      |> Ash.get!("p1")
-      |> Ash.Changeset.for_destroy(:destroy)
-      |> Ash.Changeset.atomic_update(:name, {:atomic, Ash.Expr.expr(name <> ^operand)})
-
-    assert {:ok, query} =
-             CrudPerson |> Ash.Query.filter(age == 30) |> Ash.Query.data_layer_query()
-
-    assert {:error, %QueryFailed{reason: "atomic changes require an update"} = error} =
-             DataLayer.destroy_query(query, changeset, CrudPerson, %{})
-
-    refute inspect(error) =~ operand
-    assert length(Ash.read!(CrudPerson)) == 3
   end
 
   test "return_records? returns properties captured before deletion" do
