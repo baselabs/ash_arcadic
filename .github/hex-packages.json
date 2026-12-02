@@ -100,7 +100,7 @@
       "arcadic": {
         "app": "arcadic",
         "optional": false,
-        "requirement": "~> 2.1",
+        "requirement": ">= 2.1.0 and < 4.0.0-0",
         "repository": "hexpm"
       },
       "ash": {

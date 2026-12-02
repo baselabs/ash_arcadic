@@ -16,7 +16,7 @@ The toolchain and ArcadeDB rows identify the combinations CI exercises.
 | Erlang/OTP | OTP 27 and 29 tested | 27.3 tested | Each lane uses the OTP major paired with its Elixir build. The default lane uses 29.0.5. |
 | ArcadeDB | 26.11.1 pinned, `latest` in the canary | 26.11.1 qualification baseline | The pinned server qualifies the live suite and notebooks. The floating image detects changes in server behavior. |
 | `ash` | `>= 3.38.1 and < 4.0.0-0` | 3.38.1 | Includes keyset and keyword input validation fixes. [GHSA-m5v6-3qwf-6w9r](https://github.com/advisories/GHSA-m5v6-3qwf-6w9r), [GHSA-rwmx-99mc-qr2x](https://github.com/advisories/GHSA-rwmx-99mc-qr2x) |
-| `arcadic` | `~> 2.1` | 2.1.0 | Provides candidate-scoped and composite full-text searches. |
+| `arcadic` | `>= 2.1.0 and < 4.0.0-0` | 2.1.0 declared, 3.0.0 locked | Provides candidate-scoped and composite full-text searches. Release 3.0 changed only its migrator, which AshArcadic does not call. |
 | `spark` | `>= 2.3.3 and < 3.0.0-0` | 2.3.3 declared, 2.7.6 through the minimum Ash release | Defines and validates the resource DSL. |
 | `splode` | `~> 0.3` | 0.3.0 | Defines structured errors. |
 | `jason` | `~> 1.4` | 1.4.0 | Encodes and decodes graph properties. |
