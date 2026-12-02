@@ -18,6 +18,9 @@ changes. For concurrent creation of a new identity, enforce uniqueness in
 the database or serialize writers. Sequential retries alone do not provide
 a uniqueness constraint.
 
+For shared databases, see [Attribute tenancy](../resources/multitenancy.md#attribute-tenancy)
+for generated primary-key constraints and tenant-scoped upsert matching.
+
 An `upsert_condition` guards updates to an existing row. A false condition
 raises a stale-record error for a single write, or returns the old row if
 `return_skipped_upsert?: true` is set. Bulk results omit skipped rows by

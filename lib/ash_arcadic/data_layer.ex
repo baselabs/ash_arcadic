@@ -2723,8 +2723,8 @@ defmodule AshArcadic.DataLayer do
     backend_failure("ArcadeDB upsert", "upsert returned no row")
   end
 
-  # ArcadeDB enforces no PK uniqueness → a MERGE/conditional-update can match 2+ rows.
-  # Fail closed value-free; never silently pick one.
+  # Databases without the generated indexes can return multiple matches. Fail closed
+  # with a value-free error.
   defp decode_upsert_result({:ok, rows}, _resource), do: duplicate_upsert_rows(rows)
 
   defp decode_upsert_result({:error, error}, _resource) do
@@ -2747,10 +2747,9 @@ defmodule AshArcadic.DataLayer do
   # PK-only identity would MATCH a same-PK row belonging to ANOTHER tenant and its
   # ON MATCH SET would mutate/move that row — a cross-tenant hijack (update/destroy
   # avoid this via `changeset_where`; MERGE cannot compose a WHERE). Appending the
-  # Ash-force-set discriminator to the identity makes the match tenant-local: a
-  # cross-tenant upsert under the same PK no longer matches, so it CREATEs its own
-  # row. Fail-closed isolation, AGENTS.md Rule 2. `:context` needs no discriminator
-  # (isolation is the physical per-tenant database).
+  # Ash-force-set discriminator makes the match tenant-local. A cross-tenant upsert
+  # with the same PK takes the create branch, where the generated PK index rejects
+  # the collision. `:context` isolates matches in the physical per-tenant database.
   defp upsert_identity_keys(resource, base_keys) do
     case strategy(resource) do
       :attribute ->
@@ -3299,7 +3298,7 @@ defmodule AshArcadic.DataLayer do
      )}
   end
 
-  # ArcadeDB enforces no PK uniqueness → an update WHERE can match 2+ rows. Fail
+  # Databases without the generated PK index can match multiple rows. Fail
   # closed value-free; never silently pick one. (Ash update actions default
   # transaction?: true — Plan 3's session rolls the multi-SET back; a
   # transaction? false action keeps it and only surfaces this error.)

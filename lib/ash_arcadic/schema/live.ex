@@ -59,20 +59,36 @@ defmodule AshArcadic.Schema.Live do
   end
 
   defp scan_duplicates(conn, {label, tenant, keys}, {:ok, warnings}) do
-    columns = Enum.map_join(keys, ", ", &quote_identifier/1)
-    tenant = quote_identifier(tenant)
-
-    statement =
-      "SELECT 1 AS present FROM (SELECT count(distinct(#{tenant})) AS tenants " <>
-        "FROM #{quote_identifier(label)} WHERE #{tenant} IS NOT NULL GROUP BY #{columns}) " <>
-        "WHERE tenants > 1 LIMIT 1"
-
-    case Arcadic.query(conn, statement, %{}, language: "sql") do
-      {:ok, []} -> {:cont, {:ok, warnings}}
-      {:ok, [_]} -> {:cont, {:ok, [{:cross_tenant_primary_keys, :type, label} | warnings]}}
+    case duplicate_keys?(conn, label, keys, tenant) do
+      {:ok, false} -> {:cont, {:ok, warnings}}
+      {:ok, true} -> {:cont, {:ok, [{:cross_tenant_primary_keys, :type, label} | warnings]}}
       {:error, _} = error -> {:halt, error}
     end
   end
+
+  def duplicate_keys?(conn, label, keys, distinct_by \\ nil) do
+    columns = Enum.map_join(keys, ", ", &quote_index_field/1)
+
+    count =
+      if distinct_by, do: "count(distinct(#{quote_identifier(distinct_by)}))", else: "count(*)"
+
+    present =
+      [distinct_by | keys]
+      |> Enum.reject(&is_nil/1)
+      |> Enum.map_join(" AND ", &(quote_index_field(&1) <> " IS NOT NULL"))
+
+    statement =
+      "SELECT 1 AS present FROM (SELECT #{count} AS matches FROM #{quote_identifier(label)} " <>
+        "WHERE #{present} GROUP BY #{columns}) WHERE matches > 1 LIMIT 1"
+
+    case Arcadic.query(conn, statement, %{}, language: "sql") do
+      {:ok, rows} -> {:ok, rows != []}
+      {:error, _} = error -> error
+    end
+  end
+
+  defp quote_index_field(name) when name in ["@out", "@in"], do: "`#{name}`"
+  defp quote_index_field(name), do: quote_identifier(name)
 
   defp quote_identifier(name), do: "`#{Identifier.validate!(name)}`"
 

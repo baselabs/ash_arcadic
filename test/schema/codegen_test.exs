@@ -6,6 +6,7 @@ defmodule AshArcadic.Schema.CodegenTest do
   use ExUnit.Case, async: true
 
   alias AshArcadic.Schema.{Codegen, Plan, Snapshot, Target}
+  alias AshArcadic.Test.SchemaHistory
 
   defmodule OfflineClient do
     def conn, do: raise("offline generation called the client")
@@ -248,6 +249,48 @@ defmodule AshArcadic.Schema.CodegenTest do
     assert Enum.any?(indexes, &match?(%{"fields" => ["display_name"], "nulls" => "SKIP"}, &1))
     assert Enum.any?(indexes, &match?(%{"name" => "PersonLookup"}, &1))
     assert Snapshot.build(target) == Snapshot.build(hd(Target.derive([External, Person, Person])))
+  end
+
+  test "attribute tenancy scopes declared identities and indexes only stored PK fields for the PK" do
+    [target] = Target.derive([SchemaHistory.Entry])
+    assert %{"SchemaEntry" => %{"indexes" => indexes}} = Snapshot.build(target)
+
+    assert [
+             %{"fields" => ["org_key"], "kind" => "NOTUNIQUE"},
+             %{"fields" => ["series", "entry_number"], "kind" => "UNIQUE", "nulls" => "ERROR"},
+             %{"fields" => ["title", "org_key"], "kind" => "UNIQUE", "nulls" => "SKIP"}
+           ] = indexes
+  end
+
+  test "codegen replaces a legacy PK index in both directions", %{dir: dir} do
+    [target] = Target.derive([SchemaHistory.Entry])
+    before = SchemaHistory.write_legacy_history!(target, dir)
+    current = Snapshot.build(target)
+    label = "SchemaEntry"
+
+    old_index =
+      Enum.find(
+        before[label]["indexes"],
+        &(&1["name"] == "SchemaEntry[org_key,series,entry_number]")
+      )
+
+    new_index =
+      Enum.find(current[label]["indexes"], &(&1["name"] == "SchemaEntry[series,entry_number]"))
+
+    assert %{
+             up: [{:create_index, ^label, ^new_index}, {:drop_index, ^label, ^old_index, false}],
+             down: [{:create_index, ^label, ^old_index}, {:drop_index, ^label, ^new_index, false}],
+             data_changes: []
+           } = Plan.build(before, current, false)
+
+    assert [%{stem: "0000000000000000002_primary_keys", source: source, snapshot: snapshot}] =
+             Codegen.generate([target], dir, name: "primary_keys")
+
+    assert %{"version" => 2, "schema" => ^current} = Jason.decode!(snapshot)
+    assert source =~ "def schema_only?, do: true"
+    assert source =~ "Migration.preflight(conn, @up)"
+    assert source =~ "Migration.preflight(conn, @down)"
+    assert Codegen.generate([target], dir, check: true) == []
   end
 
   test "check and dry-run leave an absent output directory absent", %{dir: dir, target: target} do

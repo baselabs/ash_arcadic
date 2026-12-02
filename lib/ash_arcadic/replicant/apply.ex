@@ -358,7 +358,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
 
     # The mirror vertex identity is (primary key + the tenant discriminator): the native MERGE
     # folds the multitenancy attribute into the upsert identity (`upsert_identity_keys/2`), so a
-    # cross-tenant upsert under the same PK CREATEs its own row rather than matching. An `:update`
+    # cross-tenant upsert under the same PK takes the create branch. An `:update`
     # whose EITHER the PK or the resolved tenant changed is therefore an identity change: the
     # old-(tenant, PK) vertex must be destroyed FIRST, then the new one upserted — otherwise the
     # old vertex is orphaned (a stale cross-tenant copy on a tenant move; a ghost row on a PK move).

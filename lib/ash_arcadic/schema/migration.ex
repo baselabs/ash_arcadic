@@ -10,6 +10,7 @@ defmodule AshArcadic.Schema.Migration do
 
   alias Arcadic.{Error, Schema, TransportError}
   alias AshArcadic.Identifier
+  alias AshArcadic.Schema.Live
 
   @doc "Preflight all operations before changing schema."
   def preflight(conn, operations) do
@@ -48,11 +49,15 @@ defmodule AshArcadic.Schema.Migration do
 
   defp live_indexes(conn, operations) do
     if Enum.any?(operations, &(elem(&1, 0) in [:create_index, :drop_index])) do
-      with {:ok, rows} <- Schema.indexes(conn) do
-        {:ok, Enum.reject(rows, &Map.has_key?(&1, "fileId"))}
-      end
+      logical_indexes(conn, [])
     else
       {:ok, []}
+    end
+  end
+
+  defp logical_indexes(conn, opts) do
+    with {:ok, rows} <- Schema.indexes(conn, opts) do
+      {:ok, Enum.reject(rows, &Map.has_key?(&1, "fileId"))}
     end
   end
 
@@ -118,14 +123,14 @@ defmodule AshArcadic.Schema.Migration do
     end
   end
 
-  defp check_index(indexes, label, index) do
+  defp check_index(indexes, label, index, if_missing \\ :ok) do
     existing =
       Enum.find(indexes, fn live ->
         live["name"] == index["name"] or
           (live["typeName"] == label and fields(live) == index["fields"])
       end)
 
-    if existing, do: match_index(existing, label, index), else: :ok
+    if existing, do: match_index(existing, label, index), else: if_missing
   end
 
   defp fields(index), do: List.flatten(index["properties"] || [])
@@ -140,6 +145,7 @@ defmodule AshArcadic.Schema.Migration do
       existing["indexType"] == kind,
       existing["unique"] == unique?,
       existing["valid"] == true,
+      existing["automatic"] == true,
       fields(existing) == index["fields"],
       is_nil(nulls) or existing["nullStrategy"] == nulls
     ]
@@ -152,14 +158,11 @@ defmodule AshArcadic.Schema.Migration do
   defp live_index_kind(kind), do: {kind, false}
 
   defp check_duplicates(conn, label, fields) do
-    columns = Enum.map_join(fields, ", ", &index_field/1)
-    present = Enum.map_join(fields, " AND ", &(index_field(&1) <> " IS NOT NULL"))
-
-    statement =
-      "SELECT 1 AS present FROM (SELECT count(*) AS matches FROM #{quoted(label)} " <>
-        "WHERE #{present} GROUP BY #{columns}) WHERE matches > 1 LIMIT 1"
-
-    require_no_rows(conn, statement, :duplicate_index_keys)
+    case Live.duplicate_keys?(conn, label, fields) do
+      {:ok, false} -> :ok
+      {:ok, true} -> {:error, {:duplicate_index_keys, label}}
+      {:error, _} = error -> error
+    end
   end
 
   defp require_empty(conn, label, where, failure) do
@@ -209,11 +212,11 @@ defmodule AshArcadic.Schema.Migration do
     opts = index_options(index)
     statement = "CREATE INDEX#{name} IF NOT EXISTS ON #{quoted(label)} (#{fields}) #{kind}#{opts}"
 
-    expected = index["name"]
-
-    case Arcadic.command(conn, statement, %{}, language: "sql") do
-      {:ok, [%{"name" => ^expected}]} -> :ok
-      {:ok, _} -> {:error, :schema_index_mismatch}
+    with :ok <- command(conn, statement),
+         {:ok, indexes} <- logical_indexes(conn, type: label) do
+      check_index(indexes, label, index, {:error, :schema_index_mismatch})
+    else
+      {:error, %Error{reason: :duplicate_key}} -> {:error, {:duplicate_index_keys, label}}
       {:error, _} = error -> error
     end
   end
@@ -293,6 +296,10 @@ defmodule AshArcadic.Schema.Migration do
         {:error, _} = error -> {:halt, error}
       end
     end)
+  end
+
+  defp redact({:error, {:duplicate_index_keys, label}}) do
+    {:error, {:duplicate_index_keys, Identifier.validate!(label)}}
   end
 
   defp redact({:error, reason})

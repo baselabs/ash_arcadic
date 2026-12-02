@@ -40,7 +40,25 @@ filtered identities or identities requiring nulls to compare equal.
 A source or storage-type change requires `--allow-data-change` and an authored migration.
 Review the generated population check and write both directions and the read-only reversal
 preflight. ArcadeDB 26.11.1 permits one index per ordered property list. A generated replacement
-needs a different name and field list so the new index can be created before the old one is removed.
+needs a different name and field list. The migration creates and verifies the new index
+before it drops the old one.
+
+### Upgrade primary-key indexes for attribute tenancy
+
+If your latest snapshot indexes the tenant discriminator alongside the primary-key fields, run
+named codegen to replace that index with the one described in
+[Attribute tenancy](../topics/resources/multitenancy.md#attribute-tenancy).
+
+```sh
+mix ash.codegen enforce_primary_keys
+mix ash.migrate
+```
+
+If migration reports `duplicate_index_keys`, use the reported type to find records that share
+the same complete primary key. Resolve the collisions according to your application's data rules,
+including any references to keys you change. Run `mix ash.migrate` again after resolving them.
+The preflight reports schema type names and leaves the legacy index in place if it finds duplicates.
+A rollback recreates and verifies the legacy index before it removes the primary-key-only index.
 
 ## Apply and reverse migrations
 

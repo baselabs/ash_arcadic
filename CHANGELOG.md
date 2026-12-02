@@ -13,6 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** Generated primary-key indexes enforce uniqueness across tenants for
+  attribute-tenanted resources. A create or upsert that reuses another tenant's primary
+  key fails with a uniqueness violation. Run `mix ash.codegen enforce_primary_keys` and
+  `mix ash.migrate` to replace the existing index. Resolve any duplicate keys on the
+  reported type before retrying the migration.
+  [Upgrade primary-key indexes](documentation/how-to/generate-migrations.md#upgrade-primary-key-indexes-for-attribute-tenancy).
+
 ## [3.3.0] - 2026-12-02
 
 ### Added

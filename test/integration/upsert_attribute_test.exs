@@ -5,11 +5,18 @@
 defmodule AshArcadic.Integration.UpsertAttributeTest do
   use AshArcadic.Test.IntegrationCase
 
+  alias Ash.Error.Changes.InvalidChanges
+  alias AshArcadic.Schema.{Migration, Plan, Snapshot, Target}
   alias AshArcadic.Test.AttributeDoc
 
-  # :attribute tenancy shares ONE base DB; the discriminator scopes rows. Both
-  # tests here CREATE id "x"/"y"; delete all AttributeDoc after each so a shared
-  # module DB (no per-test reset) does not leak rows across tests.
+  setup_all %{admin: admin} do
+    [target] = Target.derive([AttributeDoc])
+    %{up: operations} = Plan.build(%{}, Snapshot.build(target), false)
+    assert :ok = Migration.preflight(admin, operations)
+    assert :ok = Migration.execute(admin, operations)
+    :ok
+  end
+
   setup %{admin: admin} do
     on_exit(fn -> Arcadic.command!(admin, "MATCH (n:AttributeDoc) DETACH DELETE n") end)
     :ok
@@ -21,28 +28,30 @@ defmodule AshArcadic.Integration.UpsertAttributeTest do
     |> Ash.create()
   end
 
-  # THE cross-tenant isolation tripwire for MERGE upsert. The MERGE identity must
-  # include the tenant discriminator for :attribute resources — otherwise a
-  # same-PK upsert from another tenant MATCHES the victim's row (MERGE matches on
-  # PK alone) and ON MATCH SET mutates/moves it. Non-vacuous: with a PK-only MERGE
-  # identity, org2's upsert hijacks org1's row (name→"HACKED", org_id→"org2") and
-  # org1's read returns [] instead of ["A"].
-  test "a same-PK upsert from another tenant cannot match or mutate the victim tenant's row" do
-    {:ok, _} = upsert(%{id: "x", name: "A"}, "org1")
+  test "a same-PK create or upsert in another tenant fails with a value-free uniqueness error" do
+    id = "private-primary-key"
+    Ash.create!(AttributeDoc, %{id: id, name: "original-title"}, tenant: "source-tenant")
 
-    # org2 upserts the SAME primary key with different data.
-    {:ok, _} = upsert(%{id: "x", name: "HACKED"}, "org2")
+    for action <- [:create, :upsert] do
+      changeset =
+        Ash.Changeset.for_create(
+          AttributeDoc,
+          action,
+          %{id: id, name: "incoming-title"},
+          tenant: "incoming-tenant"
+        )
 
-    # org1's row is untouched — org2's upsert created its OWN row, it did not
-    # MERGE-match across the tenant boundary.
-    {:ok, org1_rows} = AttributeDoc |> Ash.Query.for_read(:read) |> Ash.read(tenant: "org1")
-    assert Enum.map(org1_rows, & &1.name) == ["A"]
-    assert Enum.map(org1_rows, & &1.org_id) == ["org1"]
+      assert {:error, %Ash.Error.Invalid{errors: errors} = error} = Ash.create(changeset)
+      assert [%InvalidChanges{message: "ArcadeDB error (duplicate_key)", value: nil}] = errors
 
-    # org2 has its own independent row under the same PK.
-    {:ok, org2_rows} = AttributeDoc |> Ash.Query.for_read(:read) |> Ash.read(tenant: "org2")
-    assert Enum.map(org2_rows, & &1.name) == ["HACKED"]
-    assert Enum.map(org2_rows, & &1.org_id) == ["org2"]
+      for value <- [id, "original-title", "incoming-title", "source-tenant", "incoming-tenant"] do
+        refute Exception.message(error) =~ value
+        refute inspect(error) =~ value
+      end
+    end
+
+    assert [%{name: "original-title"}] = Ash.read!(AttributeDoc, tenant: "source-tenant")
+    assert [] = Ash.read!(AttributeDoc, tenant: "incoming-tenant")
   end
 
   # Positive control: a same-tenant upsert replay MUST still be idempotent (ON

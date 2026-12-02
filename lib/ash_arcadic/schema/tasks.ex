@@ -183,6 +183,10 @@ defmodule AshArcadic.Schema.Tasks do
     Mix.shell().info("#{prefix} warning: cross-tenant duplicate primary keys on #{name}.")
   end
 
+  defp report_detail(prefix, {:duplicate_index_keys, :type, name}) do
+    Mix.shell().error("#{prefix} duplicate index keys on type #{name}.")
+  end
+
   defp report_detail(prefix, {:unobservable, :index, reference}) do
     Mix.shell().info("#{prefix} warning: index setting #{reference} is unobservable.")
   end

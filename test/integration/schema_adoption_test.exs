@@ -10,7 +10,7 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
   alias Arcadic.{Conn, MigrationSource, Migrator, Server}
   alias AshArcadic.DataLayer
   alias AshArcadic.Schema.{Codegen, Target}
-  alias AshArcadic.Test.IntegrationClient
+  alias AshArcadic.Test.{IntegrationClient, SchemaHistory}
   alias Mix.Tasks.AshArcadic.{Baseline, Verify}
 
   defmodule Client do
@@ -144,13 +144,7 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
     assert {:ok, [{1, :down}, {2, :down}]} = Migrator.status(conn, migrations, namespace)
     sql!(conn, "ALTER PROPERTY AdoptionArticle.title READONLY false")
 
-    id = Ash.UUID.generate()
-    insert_article(conn, id, "tenant_a")
-    insert_article(conn, id, "tenant_b")
-
-    output = capture_io(fn -> assert :ok = Baseline.run(first ++ settings) end)
-    assert output =~ "cross-tenant duplicate primary keys on AdoptionArticle"
-    refute output =~ id
+    assert :ok = Baseline.run(first ++ settings)
     assert {:ok, [{1, :up}, {2, :down}]} = Migrator.status(conn, migrations, namespace)
 
     assert_mix_failure(:schema_drift, fn -> Verify.run(args) end)
@@ -164,6 +158,62 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
 
     assert :ok = Baseline.run(second ++ ["--assert-applied", "2"])
     assert {:ok, [{1, :up}, {2, :up}]} = Migrator.status(conn, migrations, namespace)
+  end
+
+  test "the PK replacement refuses existing cross-tenant duplicates and reverses cleanly", %{
+    admin: conn
+  } do
+    [target] = Target.derive([SchemaHistory.Entry])
+    root = Path.join(System.tmp_dir!(), "ash_arcadic_pk_#{conn.database}")
+    on_exit(fn -> File.rm_rf!(root) end)
+    args = ["--domains", inspect(SchemaHistory.Domain), "--migrations-path", root]
+
+    SchemaHistory.write_legacy_history!(target, root)
+    assert [%{}] = Codegen.generate([target], root, name: "primary_keys")
+    assert {:ok, [initial, replacement]} = MigrationSource.load(Target.directory(target, root))
+    assert :ok = initial.up(conn)
+
+    series = "private-series"
+    insert_entry(series, 1, "source-tenant")
+    insert_entry(series, 1, "duplicate-tenant")
+    insert_entry(series, 2, "duplicate-tenant")
+
+    output = capture_io(fn -> assert :ok = Baseline.run(args ++ ["--version", "1"]) end)
+    assert output =~ "cross-tenant duplicate primary keys on SchemaEntry"
+    refute output =~ series
+
+    legacy = [
+      "SchemaEntry[org_key,series,entry_number]",
+      "SchemaEntry[org_key]",
+      "SchemaEntry[title,org_key]"
+    ]
+
+    assert entry_index_names(conn) == legacy
+
+    output = assert_mix_failure(:duplicate_index_keys, fn -> DataLayer.migrate(args) end)
+    assert output =~ "duplicate index keys on type SchemaEntry"
+    refute output =~ series
+    refute output =~ "duplicate-tenant"
+    assert entry_index_names(conn) == legacy
+
+    sql!(
+      conn,
+      "DELETE FROM SchemaEntry WHERE series = :series AND entry_number = :sequence AND org_key = :tenant",
+      %{"series" => series, "sequence" => 1, "tenant" => "duplicate-tenant"}
+    )
+
+    assert :ok = DataLayer.migrate(args)
+
+    assert entry_index_names(conn) == [
+             "SchemaEntry[org_key]",
+             "SchemaEntry[series,entry_number]",
+             "SchemaEntry[title,org_key]"
+           ]
+
+    assert :ok = replacement.up(conn)
+    assert :ok = DataLayer.rollback(args ++ ["--to", "1"])
+    assert entry_index_names(conn) == legacy
+    insert_entry(series, 1, "duplicate-tenant")
   end
 
   test "the floor protects an empty adopted type from reversal and owned database drop", %{
@@ -248,11 +298,19 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
     sql!(conn, "CREATE INDEX ON AdoptionArticle (extra) NOTUNIQUE")
   end
 
-  defp insert_article(conn, id, tenant) do
-    sql!(conn, "INSERT INTO AdoptionArticle SET id = :id, org_id = :tenant", %{
-      "id" => id,
-      "tenant" => tenant
-    })
+  defp insert_entry(series, sequence, tenant) do
+    Ash.create!(SchemaHistory.Entry, %{series: series, sequence: sequence},
+      domain: SchemaHistory.Domain,
+      tenant: tenant
+    )
+  end
+
+  defp entry_index_names(conn) do
+    conn
+    |> Arcadic.Schema.indexes!(type: "SchemaEntry")
+    |> Enum.reject(&Map.has_key?(&1, "fileId"))
+    |> Enum.map(& &1["name"])
+    |> Enum.sort()
   end
 
   defp sql!(conn, statement, params \\ %{}),
@@ -261,5 +319,6 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
   defp assert_mix_failure(code, callback) do
     output = capture_io(:stderr, fn -> assert_raise(Mix.Error, callback) end)
     assert output =~ "with code #{code}."
+    output
   end
 end

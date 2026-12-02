@@ -14,8 +14,15 @@ on an AshArcadic resource. Declare the tenant strategy with Ash's
 
 Attribute tenancy places tenant rows in a shared database. Use the declared
 attribute name in Ash and index its physical property in ArcadeDB. Treat
-the discriminator as immutable. The data layer scopes writes by the tenant
-and includes the discriminator in the upsert identity.
+the discriminator as immutable.
+
+Generated schema indexes enforce primary-key uniqueness across the shared database
+using the stored primary-key fields. The data layer includes the discriminator in the
+upsert identity so it only matches rows in the caller's tenant. ArcadeDB rejects a create
+or upsert that would reuse another tenant's primary key. Over HTTP, Ash reports this as
+an invalid change. Generated indexes for declared Ash identities include the discriminator
+unless they set `all_tenants?: true`.
+See [Upgrade primary-key indexes](../../how-to/generate-migrations.md#upgrade-primary-key-indexes-for-attribute-tenancy).
 
 Pass the tenant on operations that require it. Traversal scopes every node
 and, by default, every edge in the path. See [Relationships and traversal](relationships.md).
@@ -34,8 +41,8 @@ mapping for tenants that stringify to the same value. Return a valid
 ArcadeDB identifier. Derive opaque names when tenant identifiers should
 remain private from database operators.
 
-A missing or blank tenant stops the action before a query runs. Use a separate
-transaction for each database.
+Generated indexes enforce uniqueness within each database. A missing or blank
+tenant stops the action before a query runs. Use a separate transaction for each database.
 
 ## Sensitive attributes
 

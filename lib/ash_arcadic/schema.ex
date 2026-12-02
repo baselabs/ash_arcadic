@@ -14,6 +14,7 @@ defmodule AshArcadic.Schema do
   alias Arcadic.{Error, MigrationSource, Migrator, Server, TransportError}
   alias Arcadic.Transport.HTTP
   alias Ash.Domain.Info, as: DomainInfo
+  alias AshArcadic.Identifier
   alias AshArcadic.Schema.{History, Live, Target}
 
   @lock_wait_ms 60_000
@@ -80,6 +81,7 @@ defmodule AshArcadic.Schema do
   @type detail ::
           {:missing | :unexpected | :changed, :type | :property | :index, String.t()}
           | {:unobservable, :index, String.t()}
+          | {:duplicate_index_keys, :type, String.t()}
           | {:cross_tenant_primary_keys, :type, String.t()}
 
   @typedoc "An outcome indexed by its target and database positions in the fleet."
@@ -277,6 +279,7 @@ defmodule AshArcadic.Schema do
   defp migration_preflight(check) do
     case check.() do
       :ok -> nil
+      {:error, {:duplicate_index_keys, _label}} = error -> error
       {:error, reason} -> failure_code(reason)
     end
   rescue
@@ -290,6 +293,7 @@ defmodule AshArcadic.Schema do
       {true, nil} -> run_route(operation, route, sources[route.target_number], opts)
       {false, nil} -> outcome(route, :skipped, :schema_preflight_failed, 0, [])
       {false, :schema_outcome_unknown} -> outcome(route, :unknown, :schema_outcome_unknown, 0, [])
+      {false, {:error, _reason} = error} -> report_result(route, error)
       {false, reason} -> outcome(route, :failed, reason, 0, [])
     end
   end
@@ -458,6 +462,15 @@ defmodule AshArcadic.Schema do
   defp report_result(route, {:error, {reason, details}})
        when reason in [:schema_drift, :unobservable_setting],
        do: outcome(route, :failed, reason, 0, details)
+
+  defp report_result(route, {:error, {:duplicate_index_keys, label}}) do
+    details =
+      if is_binary(label) and Identifier.valid?(label),
+        do: [{:duplicate_index_keys, :type, label}],
+        else: []
+
+    outcome(route, :failed, :duplicate_index_keys, 0, details)
+  end
 
   defp report_result(route, {:error, reason}) do
     code = failure_code(reason)

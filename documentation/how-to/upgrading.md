@@ -11,6 +11,12 @@ AshArcadic. Review the steps for any older storage or action forms the
 application still uses. See [Compatibility](../topics/about-ash-arcadic/compatibility.md)
 for dependency constraints and the [changelog](../../CHANGELOG.md) for releases.
 
+## Primary-key indexes
+
+If your generated schema includes the tenant discriminator in a primary-key
+index, follow [Upgrade primary-key indexes](generate-migrations.md#upgrade-primary-key-indexes-for-attribute-tenancy)
+before deploying the updated application.
+
 ## Attribute sources
 
 If you upgrade from 2.x and declare any attribute sources, migrate the graph

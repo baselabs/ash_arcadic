@@ -13,6 +13,8 @@ defmodule AshArcadic.Transaction do
   # reads. Supersedes the main spec §12's `$callers`-aware framing (Plan-3 spec §3/§4).
 
   alias Arcadic.Conn
+  alias Ash.Error.Changes.InvalidChanges
+  alias AshArcadic.DataLayer
   alias AshArcadic.Errors.TransactionConflict
 
   require Logger
@@ -164,6 +166,9 @@ defmodule AshArcadic.Transaction do
 
   defp commit_error(%Arcadic.Error{reason: :concurrent_modification}),
     do: TransactionConflict.exception([])
+
+  defp commit_error(%Arcadic.Error{reason: :duplicate_key} = error),
+    do: InvalidChanges.exception(message: DataLayer.redact_db_error(error))
 
   defp commit_error(_error), do: :transaction_commit_failed
 

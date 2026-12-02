@@ -85,20 +85,20 @@ defmodule AshArcadic.Schema.Snapshot do
 
     tenant_indexes = if tenant, do: tenant_indexes(resource, label, tenant), else: []
 
-    (primary_index(resource, label, tenant) ++
+    (primary_index(resource, label) ++
        definitions ++
        tenant_indexes ++
        search_indexes(resource, label) ++ custom_indexes(resource, label))
     |> merge_indexes()
   end
 
-  defp primary_index(resource, label, tenant) do
+  defp primary_index(resource, label) do
     case ResourceInfo.primary_key(resource) do
       [] ->
         []
 
       keys ->
-        [index(label, physical_fields!(resource, add_tenant(keys, tenant)), "UNIQUE", "ERROR")]
+        [index(label, physical_fields!(resource, keys), "UNIQUE", "ERROR")]
     end
   end
 
@@ -157,9 +157,6 @@ defmodule AshArcadic.Schema.Snapshot do
 
   defp nullable?(resource, keys),
     do: Enum.any?(keys, &ResourceInfo.attribute(resource, &1).allow_nil?)
-
-  defp add_tenant(keys, nil), do: keys
-  defp add_tenant(keys, tenant), do: Enum.uniq([tenant | keys])
 
   defp tenant_attribute(resource) do
     if ResourceInfo.multitenancy_strategy(resource) == :attribute do
