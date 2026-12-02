@@ -44,8 +44,8 @@ set supported by each lane's Elixir, including a replicant-free host on the floo
 The tests that cover a change run in the quick workflow (`.github/workflows/quick.yml`), not
 on a workstation. Push the work branch (any name except `main` and `kci/*`) and read that
 branch's quick run once it has finished, about four minutes after the push; do not watch
-or poll it. It runs `mix check` for formatting, compilation with warnings as errors,
-and strict Credo, then runs the covering tests against a live ArcadeDB.
+or poll it. Quick runs the shared edit gate before compiling with warnings as errors
+and running the covering tests against a live ArcadeDB.
 `scripts/quick_tests.exs` selects every changed test file and every test file that names a
 module from a changed, deleted, or renamed library file or from a library file that depends
 on one directly. A change to `mix.exs`, `mix.lock`,
@@ -77,13 +77,13 @@ script a job calls is bash with `set -euo pipefail`, so a failure behind a pipe 
 A command whose failure must fail the job is never followed by `|| true` and never feeds a check
 through `$(...)` inside `echo` or a `for` list: assign it to a variable first.
 
-`mix check` is the quality command and runs on GitHub-hosted CI on the default toolchain.
-The static job runs compilation with warnings as errors, formatting, strict Credo, dependency
-audits (unused locks, Hex retirements, and security advisories), Sobelow, Spark's generated
-file checks, ExDoc with warnings as errors, and REUSE lint. It runs Dialyzer separately with
-the restored PLT. The compatibility lanes run `mix compile --force --warnings-as-errors`,
-`mix credo --strict`, and `mix test --warnings-as-errors --include integration` against a
-live, digest-pinned ArcadeDB. After fetching locked dependencies, `elixir scripts/ci_host_mode.exs`
+`mix check` is the quality command. The shared edit gate and the static job run its
+source and compiled checks on the default toolchain, respectively. The static job runs
+Dialyzer with its restored PLT. See [Contributing](CONTRIBUTING.md#qualification-only-checks)
+for the proofs that run only in qualification. The compatibility lanes run
+`mix compile --force --warnings-as-errors` and
+`mix test --warnings-as-errors --include integration` against a live, digest-pinned ArcadeDB.
+After fetching locked dependencies, `elixir scripts/ci_host_mode.exs`
 reads every locked dependency's own Elixir requirement: an optional dependency whose chain
 needs a newer Elixir is removed along with its lock entry in the disposable checkout.
 A required dependency that needs a newer Elixir fails the build. Lanes whose Elixir satisfies `replicant` run all CDC tests; the floor
@@ -94,11 +94,11 @@ removed. CDC test files use the library's
 `Code.ensure_loaded?(Replicant.Sink)` gate, with exclusions reported by `test_helper.exs`.
 The pinned image is written once, in ci.yml's `integration` job; the
 reusable `integration.yml` also runs every notebook shipped in the Hex package, top to
-bottom against this checkout and a live server, on the default toolchain. Its notebook list
-comes from `mix hex.build --unpack`; a tracked notebook omitted from the package fails CI.
+bottom against this checkout and a live server, on the default toolchain. The edit gate
+discovers the notebooks in the Hex package and fails if a tracked notebook is missing.
 The canary runs both the suite and notebooks against `latest`. The `qualified` job depends
 on the reusable workflow, so both must pass. Run the checks that cover your change.
-Every job fetches with `mix deps.get --check-locked`, so a `mix.lock` that does not match
+Every locked dependency fetch uses `mix deps.get --check-locked`, so a `mix.lock` that does not match
 `mix.exs` fails CI: commit lock changes with the change that causes them. Only the host
 check removes optional dependencies and their lock entries in its disposable checkout.
 

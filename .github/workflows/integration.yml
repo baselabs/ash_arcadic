@@ -15,6 +15,10 @@ on:
         description: ArcadeDB image reference (tag, or tag@digest)
         required: true
         type: string
+      notebooks:
+        description: JSON list of notebooks found in the edit gate's Hex package
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -24,13 +28,17 @@ defaults:
   run:
     shell: bash
 
+env:
+  # Mix commands run serially. Remove when Elixir ships the build-lock port reuse fix.
+  MIX_OS_CONCURRENCY_LOCK: "0"
+
 jobs:
   # The default build and every compatibility lane, paired with its Erlang by OTP major.
   toolchain:
     name: toolchain
     runs-on: ubuntu-24.04
-    # floor 5 min for runner start-up; slowest green 0.2 min, run 44157254512
-    timeout-minutes: 5 # 13 s, run 44207854872
+    # Slowest green 13 s, runs 46834195133 and 46495681193, + 287 s to the 5-minute floor.
+    timeout-minutes: 5
     outputs:
       builds: ${{ steps.builds.outputs.builds }}
     steps:
@@ -55,10 +63,13 @@ jobs:
     name: "suite (Elixir ${{ matrix.elixir }} / OTP ${{ matrix.otp }})"
     needs: toolchain
     runs-on: ubuntu-24.04
-    # 2x (149 s, run 44157784640, + 220 s ArcadeDB image pull, run 46859177795)
-    timeout-minutes: 13 # 369 s with a slow image pull
+    # Slowest green 133 s, run 44339911858, + 84 s cold test build, run 44703667524,
+    # + 220 s for the ArcadeDB pull, run 46859177795, + 343 s. Recheck after a cold green run.
+    timeout-minutes: 13
     strategy:
       fail-fast: false
+      # 26 suite lanes + notebooks + static + without-optional + release or rebuild = 30.
+      max-parallel: 26
       matrix:
         include: ${{ fromJSON(needs.toolchain.outputs.builds) }}
 
@@ -114,9 +125,6 @@ jobs:
       - name: Compile (warnings as errors)
         run: mix compile --force --warnings-as-errors
 
-      - name: Credo
-        run: mix credo --strict
-
       - name: Wait for ArcadeDB to be ready
         run: |
           for i in {1..60}; do
@@ -138,14 +146,14 @@ jobs:
           ARCADIC_TEST_GRPC_PORT: ${{ job.services.arcadedb.ports['50051'] }}
         run: mix test --warnings-as-errors --include integration
 
-  # Every notebook the Hex package ships runs top to bottom against this checkout and a live
-  # server. The list comes from the built package, so a new notebook is covered with no edit
-  # here; a tracked notebook the package leaves out, or one with no elixir cells, fails.
+  # Run every notebook in the Hex package against this checkout and a live server.
+  # Qualification uses the gate's package list. The standalone canary builds its own list.
   notebooks:
     name: notebooks
     runs-on: ubuntu-24.04
-    # 2x 301 s with a 220 s ArcadeDB image pull, run 46859177795
-    timeout-minutes: 10 # 301 s, run 46859177795
+    # Slowest green 107 s, run 46808620855, + 220 s for the ArcadeDB pull,
+    # run 46859177795, + 273 s.
+    timeout-minutes: 10
     env:
       PW: probe-test-pw
       ARCADEDB_IMAGE: ${{ inputs.image }}
@@ -165,10 +173,20 @@ jobs:
 
       # No cache: each notebook builds in its own Mix.install project, and this checkout's deps
       # are fetched only to build the package.
-      - run: mix deps.get --check-locked
+      - name: Fetch locked dependencies for canary package discovery
+        if: inputs.notebooks == ''
+        run: mix deps.get --check-locked
 
-      - name: List notebooks from the built package
+      - name: List shipped notebooks
+        env:
+          NOTEBOOKS: ${{ inputs.notebooks }}
         run: |
+          if [ -n "$NOTEBOOKS" ]; then
+            jq -er '.[]' <<< "$NOTEBOOKS" > "$RUNNER_TEMP/shipped"
+            cat "$RUNNER_TEMP/shipped"
+            exit 0
+          fi
+
           mix hex.build --unpack --output "$RUNNER_TEMP/package"
           (cd "$RUNNER_TEMP/package" && find . -name '*.livemd' | sed 's|^\./||' | sort) > "$RUNNER_TEMP/shipped"
           git ls-files '*.livemd' | sort > "$RUNNER_TEMP/tracked"

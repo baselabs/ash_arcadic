@@ -19,16 +19,35 @@ for the supported toolchains and database baseline.
 
 1. Branch from `main` and make the change. Update `CHANGELOG.md` under
    `[Unreleased]` when behavior, dependencies, or contracts change.
-2. Push the work branch. The quick workflow runs `mix check` and the
-   covering tests against ArcadeDB on GitHub-hosted runners.
+2. Push the work branch. Quick runs the same edit gate as qualification
+   on GitHub-hosted runners. After the gate passes, Quick compiles with
+   warnings as errors and runs the covering tests against pinned ArcadeDB.
 3. Open a pull request against `main` after the quick workflow passes.
    A maintainer lands accepted commits through qualification on
    `kci/<full sha>`. The `qualified` job must succeed before `main` moves.
 
-Qualification runs Dialyzer, the live suite on the supported toolchains,
-and the shipped Livebooks on the default toolchain. The integration
-workflow starts the database and discovers notebooks in the unpacked
-Hex archive.
+The edit gate checks the toolchain and database image declarations, the
+lockfile and dependency audits, formatting, source lint, SPDX licensing,
+and install snippets. It checks the Hex package declaration against
+the files and metadata Hex would ship, and passes the notebook list
+to integration.
+
+### Qualification-only checks
+
+- Spark cheat-sheet and formatter freshness, ExDoc with warnings as
+  errors, and Dialyzer use compiled modules to prove the generated
+  reference, documentation links, and types across the library.
+- The full unit and integration suites exercise pinned ArcadeDB on
+  every supported Elixir/OTP lane. Each lane compiles the dependency
+  tree that its Elixir version supports.
+- Compilation and unit tests with every optional dependency removed
+  prove that a minimal consumer works even on the default toolchain.
+- Execution of every shipped Livebook on the default toolchain proves
+  the packaged examples against pinned ArcadeDB.
+- Hex archive qualification builds the release package and docs,
+  checks their contents against the commit, and compiles a consumer of
+  the unpacked package. The reproducibility job compares an independent
+  rebuild with the qualified package byte for byte.
 
 ## Documentation
 
@@ -40,9 +59,8 @@ declarations or their docs change.
 mix spark.cheat_sheets --extensions AshArcadic.DataLayer,AshArcadic.Replicant
 ```
 
-CI checks cheat-sheet freshness, ExDoc warnings, and REUSE licensing
-through `mix check`. Give authored files an SPDX header. Keep the
-license sidecars for generated DSL reference files.
+Give authored files an SPDX header. Keep the license sidecars for
+generated DSL reference files.
 
 ## Versioning and deprecations
 

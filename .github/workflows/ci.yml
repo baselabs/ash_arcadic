@@ -24,43 +24,25 @@ defaults:
   run:
     shell: bash
 
+env:
+  # Mix commands run serially. Remove when Elixir ships the build-lock port reuse fix.
+  MIX_OS_CONCURRENCY_LOCK: "0"
+
 jobs:
-  # .tool-versions is the only home for runtime versions: its first version of each tool is
-  # the default every job below runs on, and every other listed Elixir build, paired with
-  # its Erlang by OTP major, is a compatibility lane. The lowest lane is the supported floor:
-  # the locked dep chain binds there (ash 3.32 → crux/reactor → ex_ast ~> 1.18 and
-  # yaml_elixir ~> 1.17), so a fresh resolution will not build below 1.18. CDC hosts also
-  # need replicant's own floor; integration reads that dependency's Elixir requirement and
-  # tests an eligible CDC host or a replicant-free non-CDC host. The floor lane compiles
-  # and tests the non-CDC tree, without bypassing replicant's requirement; `without-optional`
-  # builds that tree on the default toolchain too.
-  toolchain:
-    name: toolchain
-    runs-on: ubuntu-24.04
-    # floor 5 min for runner start-up; slowest green 0.2 min, run 44150018570
-    timeout-minutes: 5 # 13 s, run 44189981688
-    outputs:
-      elixir: ${{ steps.versions.outputs.elixir }}
-      otp: ${{ steps.versions.outputs.otp }}
-      beam_lanes: ${{ steps.versions.outputs.beam_lanes }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Read defaults and compatibility lanes
-        id: versions
-        run: scripts/toolchain.sh >> "$GITHUB_OUTPUT"
+  gate:
+    name: edit gate
+    uses: ./.github/workflows/gate.yml
 
   # Static checks on the default toolchain. The suite itself runs in
   # the `integration` job below, on every build. New-compiler warnings surface on the default
   # toolchain first (Elixir 1.20's unused-require and type-checker warnings were invisible on
   # the 1.18 lane).
   static:
-    name: "static (Elixir ${{ needs.toolchain.outputs.elixir }} / OTP ${{ needs.toolchain.outputs.otp }})"
-    needs: toolchain
+    name: "product proof / static (Elixir ${{ needs.gate.outputs.elixir }} / OTP ${{ needs.gate.outputs.otp }})"
+    needs: gate
     runs-on: ubuntu-24.04
-    # 2x 8.3 min, run 44163206937
-    timeout-minutes: 17 # 497 s, run 44163206937
+    # Slowest green 497 s without a warm build or PLT, run 44163206937, + 523 s.
+    timeout-minutes: 17
     env:
       MIX_ENV: test
 
@@ -72,13 +54,8 @@ jobs:
       - name: Set up Elixir/OTP
         uses: ./.github/actions/beam
         with:
-          elixir-version: ${{ needs.toolchain.outputs.elixir }}
-          otp-version: ${{ needs.toolchain.outputs.otp }}
-
-      - name: Check consumer install snippets
-        run: |
-          elixir scripts/check_install_snippets_test.exs
-          elixir scripts/check_install_snippets.exs
+          elixir-version: ${{ needs.gate.outputs.elixir }}
+          otp-version: ${{ needs.gate.outputs.otp }}
 
       # Restore only: cache-warmer.yml on the default branch is the one writer.
       - name: Restore deps and _build
@@ -87,24 +64,26 @@ jobs:
           path: |
             deps
             _build
-          key: ${{ runner.os }}-mix-${{ needs.toolchain.outputs.otp }}-${{ needs.toolchain.outputs.elixir }}-${{ hashFiles('mix.lock') }}
+          key: ${{ runner.os }}-mix-${{ needs.gate.outputs.otp }}-${{ needs.gate.outputs.elixir }}-${{ hashFiles('mix.lock') }}
           restore-keys: |
-            ${{ runner.os }}-mix-${{ needs.toolchain.outputs.otp }}-${{ needs.toolchain.outputs.elixir }}-
+            ${{ runner.os }}-mix-${{ needs.gate.outputs.otp }}-${{ needs.gate.outputs.elixir }}-
 
       - name: Install dependencies
         run: mix deps.get --check-locked
 
-      # Integration owns ExUnit. Dialyzer uses its restored PLT below.
-      - name: Run mix check
-        run: mix check --except ex_unit --except dialyzer
+      # The edit gate owns source checks. Integration runs ExUnit.
+      - name: Compile, verify generated DSL files, and build docs
+        run: >-
+          mix check --except formatter --except credo --except sobelow --except reuse
+          --except unused_deps --except hex_audit --except mix_audit --except ex_unit --except dialyzer
 
       - name: Restore the PLT
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: priv/plts
-          key: ${{ runner.os }}-plt-${{ needs.toolchain.outputs.otp }}-${{ needs.toolchain.outputs.elixir }}-${{ hashFiles('mix.lock') }}
+          key: ${{ runner.os }}-plt-${{ needs.gate.outputs.otp }}-${{ needs.gate.outputs.elixir }}-${{ hashFiles('mix.lock') }}
           restore-keys: |
-            ${{ runner.os }}-plt-${{ needs.toolchain.outputs.otp }}-${{ needs.toolchain.outputs.elixir }}-
+            ${{ runner.os }}-plt-${{ needs.gate.outputs.otp }}-${{ needs.gate.outputs.elixir }}-
 
       - name: Dialyzer
         run: mix dialyzer
@@ -115,12 +94,12 @@ jobs:
   # Elixir cannot run it; this job does not depend on any lane's Elixir, so the absent tree
   # stays built when every lane can run every dependency.
   without-optional:
-    name: "without optional deps (Elixir ${{ needs.toolchain.outputs.elixir }} / OTP ${{ needs.toolchain.outputs.otp }})"
-    needs: toolchain
+    name: "product proof / without optional deps (Elixir ${{ needs.gate.outputs.elixir }} / OTP ${{ needs.gate.outputs.otp }})"
+    needs: gate
     runs-on: ubuntu-24.04
-    # 2x (29 s on a restored cache, run 44737119166, + 206 s cold dependency build, warmer
-    # run 44703667524); measure again on its first cold green run
-    timeout-minutes: 8 # 235 s, runs 44737119166 + 44703667524
+    # Slowest green 59 s, run 46759600757, + 84 s cold test build, run 44703667524,
+    # + 157 s to the 5-minute floor. Recheck after a cold green run.
+    timeout-minutes: 5
     env:
       MIX_ENV: test
 
@@ -132,8 +111,8 @@ jobs:
       - name: Set up Elixir/OTP
         uses: ./.github/actions/beam
         with:
-          elixir-version: ${{ needs.toolchain.outputs.elixir }}
-          otp-version: ${{ needs.toolchain.outputs.otp }}
+          elixir-version: ${{ needs.gate.outputs.elixir }}
+          otp-version: ${{ needs.gate.outputs.otp }}
 
       # Restore only: cache-warmer.yml on the default branch is the one writer.
       - name: Restore deps and _build
@@ -142,9 +121,9 @@ jobs:
           path: |
             deps
             _build
-          key: ${{ runner.os }}-mix-${{ needs.toolchain.outputs.otp }}-${{ needs.toolchain.outputs.elixir }}-${{ hashFiles('mix.lock') }}
+          key: ${{ runner.os }}-mix-${{ needs.gate.outputs.otp }}-${{ needs.gate.outputs.elixir }}-${{ hashFiles('mix.lock') }}
           restore-keys: |
-            ${{ runner.os }}-mix-${{ needs.toolchain.outputs.otp }}-${{ needs.toolchain.outputs.elixir }}-
+            ${{ runner.os }}-mix-${{ needs.gate.outputs.otp }}-${{ needs.gate.outputs.elixir }}-
 
       - name: Install dependencies
         run: mix deps.get --check-locked
@@ -163,16 +142,24 @@ jobs:
   # watched by canary.yml, which runs the same suite against `latest`. Bump deliberately:
   # tag and digest together, here only, landed like any change.
   integration:
-    name: live suite (ArcadeDB 26.11.1)
+    name: product proof / live ArcadeDB
+    needs: gate
     uses: ./.github/workflows/integration.yml
     with:
       image: arcadedata/arcadedb:26.11.1@sha256:22a049898f34f01c256b56a1ba95fb01d32e5e14755d3c4367415c8e55ae5035
+      notebooks: ${{ needs.gate.outputs.notebooks }}
 
   # Publication uses the exact package and docs archives qualified here.
   release-archives:
-    needs: toolchain
+    name: product proof / Hex release archives
+    needs: gate
     runs-on: ubuntu-24.04
-    timeout-minutes: 90 # 2 min 22 s warm, run 46073930711; cold qualification and consumer compile not yet measured
+    # Slowest green 203 s, run 46860327624, + 217 s. This job restores no cache.
+    timeout-minutes: 7
+    outputs:
+      elixir: ${{ needs.gate.outputs.elixir }}
+      otp: ${{ needs.gate.outputs.otp }}
+      hex-version: ${{ needs.gate.outputs.hex-version }}
     env:
       MIX_ENV: dev
     steps:
@@ -182,16 +169,16 @@ jobs:
 
       - uses: ./.github/actions/beam
         with:
-          elixir-version: ${{ needs.toolchain.outputs.elixir }}
-          otp-version: ${{ needs.toolchain.outputs.otp }}
+          elixir-version: ${{ needs.gate.outputs.elixir }}
+          otp-version: ${{ needs.gate.outputs.otp }}
 
       - name: Install the shared action's Hex client
         working-directory: ${{ runner.temp }}
+        env:
+          HEX_VERSION: ${{ needs.gate.outputs.hex-version }}
         run: |
           test ! -e mix.exs
-          hex_version="$(curl --fail --silent --show-error --max-time 30 'https://raw.githubusercontent.com/baselabs/.github/654fcd0ef63daf8e3f79dfeb4ca900adffd0d4e2/.github/actions/hex-publish/hex-version')"
-          [[ "$hex_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          mix local.hex "$hex_version" --force
+          mix local.hex "$HEX_VERSION" --force
 
       - name: Qualify the Hex package and docs
         uses: baselabs/.github/.github/actions/hex-publish@654fcd0ef63daf8e3f79dfeb4ca900adffd0d4e2
@@ -203,9 +190,11 @@ jobs:
   # The qualify step removes its scratch directory when it ends, so the rebuild
   # comparison runs in its own job against the uploaded artifact.
   package-rebuild:
-    needs: [toolchain, release-archives]
+    name: evidence assertion / Hex package reproducibility
+    needs: release-archives
     runs-on: ubuntu-24.04
-    timeout-minutes: 15 # 16 s, run 46073930711
+    # Slowest green 31 s, run 46745154517, + 269 s to the 5-minute floor.
+    timeout-minutes: 5
     env:
       MIX_ENV: dev
     steps:
@@ -215,16 +204,16 @@ jobs:
 
       - uses: ./.github/actions/beam
         with:
-          elixir-version: ${{ needs.toolchain.outputs.elixir }}
-          otp-version: ${{ needs.toolchain.outputs.otp }}
+          elixir-version: ${{ needs.release-archives.outputs.elixir }}
+          otp-version: ${{ needs.release-archives.outputs.otp }}
 
       - name: Install the shared action's Hex client
         working-directory: ${{ runner.temp }}
+        env:
+          HEX_VERSION: ${{ needs.release-archives.outputs.hex-version }}
         run: |
           test ! -e mix.exs
-          hex_version="$(curl --fail --silent --show-error --max-time 30 'https://raw.githubusercontent.com/baselabs/.github/654fcd0ef63daf8e3f79dfeb4ca900adffd0d4e2/.github/actions/hex-publish/hex-version')"
-          [[ "$hex_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          mix local.hex "$hex_version" --force
+          mix local.hex "$HEX_VERSION" --force
 
       - run: mix deps.get --check-locked
 
@@ -245,10 +234,10 @@ jobs:
   # passes only when each one's result is exactly `success` (skipped or cancelled refuses).
   qualified:
     if: always()
-    needs: [toolchain, static, without-optional, integration, release-archives, package-rebuild]
+    needs: [gate, static, without-optional, integration, release-archives, package-rebuild]
     runs-on: ubuntu-24.04
-    # floor 5 min for runner start-up; slowest green 0.1 min, run 44125925649
-    timeout-minutes: 5 # 5 s, run 44704425448
+    # Slowest green 6 s, run 46745154517, + 294 s to the 5-minute floor.
+    timeout-minutes: 5
     steps:
       - name: Require every qualification job to succeed
         env:

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 # Pure scanner and notebook-rewrite checks; no service is substituted or contacted.
-ExUnit.start()
+ExUnit.start(trace: true)
 
 for script <- ["check_install_snippets.exs", "run_notebook.exs"] do
   {:__block__, _, [module, _entrypoint]} =

@@ -14,3 +14,7 @@ else
 end
 
 ExUnit.start(exclude: exclude)
+
+if System.get_env("CI") == "true" do
+  ExUnit.configure(formatters: [AshArcadic.Test.CIFormatter, ExUnit.CLIFormatter])
+end

@@ -4,10 +4,8 @@
 
 name: Quick
 
-# Fast feedback on a work branch before it asks to land: selected mix check tools, then the tests
-# that cover the branch's changes (scripts/quick_tests.exs) against a live ArcadeDB. It is not
-# the landing verdict and nothing waits on it: ci.yml's `qualified` job on `kci/<sha>` is the one
-# verdict, so `kci/**` and the default branch are left out here.
+# Run the qualification edit gate, then compile and run the tests selected by
+# scripts/quick_tests.exs against the pinned ArcadeDB image. The landing verdict lives in ci.yml.
 on:
   push:
     branches-ignore: [main, 'kci/**']
@@ -26,39 +24,20 @@ defaults:
     shell: bash
 
 jobs:
-  # The default toolchain from .tool-versions, and the ArcadeDB image ci.yml pins, so the pin
-  # has one home.
-  prepare:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5 # 8 s, run 46079501373
-    outputs:
-      elixir: ${{ steps.versions.outputs.elixir }}
-      otp: ${{ steps.versions.outputs.otp }}
-      image: ${{ steps.image.outputs.image }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Read the default toolchain
-        id: versions
-        run: scripts/toolchain.sh >> "$GITHUB_OUTPUT"
-      - name: Read the pinned ArcadeDB image from ci.yml
-        id: image
-        run: |
-          images=$(grep -oE 'arcadedata/arcadedb:[^[:space:]]+@sha256:[0-9a-f]{64}' .github/workflows/ci.yml | sort -u)
-          count=$(grep -c . <<< "$images")
-          [ "$count" = 1 ] || { echo "expected one pinned ArcadeDB image in ci.yml, found $count" >&2; exit 1; }
-          echo "image=$images" >> "$GITHUB_OUTPUT"
+  gate:
+    name: edit gate
+    uses: ./.github/workflows/gate.yml
 
   quick:
-    needs: prepare
+    name: product proof / covering tests
+    needs: gate
     runs-on: ubuntu-24.04
-    # 2x (44 s whole suite on a restored cache, run 46079501373, + 206 s cold dependency build,
-    # warmer run 44703667524, + 220 s ArcadeDB image pull, run 46859177795)
-    timeout-minutes: 16 # 470 s with a cold build and a slow image pull
+    # Slowest green 93 s, run 46759114984, + 84 s cold test build, run 44703667524,
+    # + 220 s for the ArcadeDB pull, run 46859177795, + 443 s. Recheck after a cold green run.
+    timeout-minutes: 14
     services:
       arcadedb:
-        image: ${{ needs.prepare.outputs.image }}
+        image: ${{ needs.gate.outputs.image }}
         ports:
           - 2480:2480
           - 50051 # Docker selects the host port to avoid ephemeral port collisions.
@@ -71,6 +50,8 @@ jobs:
             -Darcadedb.grpc.port=50051
     env:
       MIX_ENV: test
+      # Mix commands run serially. Remove when Elixir ships the build-lock port reuse fix.
+      MIX_OS_CONCURRENCY_LOCK: "0"
       ARCADIC_TEST_URL: http://localhost:2480
       ARCADIC_TEST_PASSWORD: arcadedb_dev_password
     steps:
@@ -83,8 +64,8 @@ jobs:
       - name: Set up Elixir/OTP
         uses: ./.github/actions/beam
         with:
-          elixir-version: ${{ needs.prepare.outputs.elixir }}
-          otp-version: ${{ needs.prepare.outputs.otp }}
+          elixir-version: ${{ needs.gate.outputs.elixir }}
+          otp-version: ${{ needs.gate.outputs.otp }}
 
       # Restore only: cache-warmer.yml on the default branch is the one writer.
       - name: Restore deps and _build
@@ -93,15 +74,15 @@ jobs:
           path: |
             deps
             _build
-          key: ${{ runner.os }}-mix-${{ needs.prepare.outputs.otp }}-${{ needs.prepare.outputs.elixir }}-${{ hashFiles('mix.lock') }}
+          key: ${{ runner.os }}-mix-${{ needs.gate.outputs.otp }}-${{ needs.gate.outputs.elixir }}-${{ hashFiles('mix.lock') }}
           restore-keys: |
-            ${{ runner.os }}-mix-${{ needs.prepare.outputs.otp }}-${{ needs.prepare.outputs.elixir }}-
+            ${{ runner.os }}-mix-${{ needs.gate.outputs.otp }}-${{ needs.gate.outputs.elixir }}-
 
       - name: Install dependencies
         run: mix deps.get --check-locked
 
-      - name: Run mix check for formatting, compilation, and Credo
-        run: mix check --only compiler --only formatter --only credo
+      - name: Compile (warnings as errors)
+        run: mix check --only compiler
 
       - name: Select the tests that cover this branch
         id: select
