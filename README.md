@@ -29,7 +29,7 @@ and configure Ash setup aliases. For manual installation, add the dependency and
 run `mix deps.get`.
 
 ```elixir
-{:ash_arcadic, "~> 3.3"}
+{:ash_arcadic, "~> 4.0"}
 ```
 
 ## Example

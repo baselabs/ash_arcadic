@@ -5,7 +5,7 @@
 defmodule AshArcadic.MixProject do
   use Mix.Project
 
-  @version "3.3.0"
+  @version "4.0.0"
   @source_url "https://github.com/baselabs/ash_arcadic"
 
   def project do
