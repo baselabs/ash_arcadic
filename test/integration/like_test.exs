@@ -170,4 +170,30 @@ defmodule AshArcadic.Integration.LikeTest do
 
     assert updated.flagged == true
   end
+
+  test "string-match functions yield booleans and keep null in an atomic SET" do
+    insert("hit", "Bumped")
+    insert("blank", nil)
+
+    for {expression, expected} <- [
+          {Ash.Expr.expr(contains(title, "mpe")), true},
+          {Ash.Expr.expr(contains(title, "zzz")), false},
+          {Ash.Expr.expr(string_starts_with(title, "Bu")), true},
+          {Ash.Expr.expr(string_starts_with(title, "zz")), false},
+          {Ash.Expr.expr(string_ends_with(title, "ed")), true},
+          {Ash.Expr.expr(string_ends_with(title, "zz")), false}
+        ] do
+      assert flag("hit", expression) == expected
+      assert flag("blank", expression) == nil
+    end
+  end
+
+  defp flag(id, expression) do
+    Document
+    |> Ash.get!(id, tenant: "local")
+    |> Ash.Changeset.for_update(:update, %{}, tenant: "local")
+    |> Ash.Changeset.atomic_update(:flagged, expression)
+    |> Ash.update!()
+    |> Map.fetch!(:flagged)
+  end
 end
