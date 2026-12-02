@@ -27,7 +27,7 @@ graph and use Ash actions to read and write them.
 Add this dependency to your Ash application and run `mix deps.get`.
 
 ```elixir
-{:ash_arcadic, "~> 3.1"}
+{:ash_arcadic, "~> 3.2"}
 ```
 
 ## Example

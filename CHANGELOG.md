@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-02
+
 ### Added
 
 - Generate deterministic ArcadeDB migrations and chained schema snapshots from Ash resources.
@@ -1066,7 +1068,8 @@ the initial surface.
   tenant space). ArcadeDB `CONTAINS`/`STARTS WITH`/`ENDS WITH` are case-sensitive (a
   `:ci_string` attribute's case-insensitive semantics are not preserved).
 
-[Unreleased]: https://github.com/baselabs/ash_arcadic/compare/baselabs_ash_arcadic-v3.1.0...HEAD
+[Unreleased]: https://github.com/baselabs/ash_arcadic/compare/baselabs_ash_arcadic-v3.2.0...HEAD
+[3.2.0]: https://github.com/baselabs/ash_arcadic/compare/baselabs_ash_arcadic-v3.1.0...baselabs_ash_arcadic-v3.2.0
 [3.1.0]: https://github.com/baselabs/ash_arcadic/compare/baselabs_ash_arcadic-v3.0.0...baselabs_ash_arcadic-v3.1.0
 [3.0.0]: https://github.com/baselabs/ash_arcadic/compare/baselabs_ash_arcadic-v2.1.0...baselabs_ash_arcadic-v3.0.0
 [2.1.0]: https://github.com/baselabs/ash_arcadic/compare/baselabs_ash_arcadic-v2.0.0...baselabs_ash_arcadic-v2.1.0
