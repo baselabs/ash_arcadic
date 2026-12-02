@@ -196,6 +196,7 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
     assert_mix_failure(:rollback_floor, fn -> DataLayer.tear_down(args) end)
     assert {:ok, true} = Server.database_exists?(conn, conn.database)
     assert {:ok, ^ledger} = Ledger.read(conn, namespace)
+
     assert {:ok, []} =
              Arcadic.query(conn, "SELECT FROM AdoptedOwnedArticle", %{}, language: "sql")
   end

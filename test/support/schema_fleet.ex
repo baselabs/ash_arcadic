@@ -10,6 +10,7 @@ defmodule AshArcadic.Test.SchemaFleet do
   alias AshArcadic.Test.IntegrationClient
 
   defmodule Client do
+    @moduledoc false
     @behaviour AshArcadic.Client
 
     @impl true
@@ -26,6 +27,7 @@ defmodule AshArcadic.Test.SchemaFleet do
   end
 
   defmodule Article do
+    @moduledoc false
     use Ash.Resource, domain: nil, data_layer: DataLayer
 
     arcade do
@@ -44,6 +46,7 @@ defmodule AshArcadic.Test.SchemaFleet do
   end
 
   defmodule Domain do
+    @moduledoc false
     use Ash.Domain, validate_config_inclusion?: false
 
     resources do
