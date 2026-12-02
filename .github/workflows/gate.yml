@@ -33,13 +33,13 @@ jobs:
     # runs 46847196118 and 46759114984, + 238 s for cold lint tools, Hex reads and the package check.
     timeout-minutes: 5
     env:
-      MIX_ENV: test
+      GATE_CLASS: edit-computable
       # Mix commands run serially. Remove when Elixir ships the build-lock port reuse fix.
       MIX_OS_CONCURRENCY_LOCK: "0"
     outputs:
-      elixir: ${{ steps.versions.outputs.elixir }}
-      otp: ${{ steps.versions.outputs.otp }}
-      image: ${{ steps.image.outputs.image }}
+      elixir: ${{ steps.declarations.outputs.elixir }}
+      otp: ${{ steps.declarations.outputs.otp }}
+      image: ${{ steps.declarations.outputs.image }}
       hex-version: ${{ steps.package.outputs.hex-version }}
       notebooks: ${{ steps.package.outputs.notebooks }}
     steps:
@@ -47,25 +47,31 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Read the toolchain declaration
-        id: versions
-        run: scripts/toolchain.sh >> "$GITHUB_OUTPUT"
+      # Gate steps write their results under _build/edit-gate; the export steps hand them to
+      # later jobs, so the gate commands run unchanged outside the runner.
+      - name: Check the toolchain declaration
+        run: |
+          mkdir -p _build/edit-gate
+          scripts/toolchain.sh > _build/edit-gate/toolchain
 
       - name: Check the ArcadeDB image declaration
-        id: image
         run: |
           image=$(yq -er '.jobs.integration.with.image' .github/workflows/ci.yml)
           if [[ ! "$image" =~ ^arcadedata/arcadedb:[a-zA-Z0-9._-]+@sha256:[0-9a-f]{64}$ ]]; then
             echo "Expected a digest-pinned ArcadeDB image in ci.yml" >&2
             exit 1
           fi
-          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "image=$image" > _build/edit-gate/image
+
+      - name: Export the toolchain and image
+        id: declarations
+        run: cat _build/edit-gate/toolchain _build/edit-gate/image >> "$GITHUB_OUTPUT"
 
       - name: Set up Elixir/OTP
         uses: ./.github/actions/beam
         with:
-          elixir-version: ${{ steps.versions.outputs.elixir }}
-          otp-version: ${{ steps.versions.outputs.otp }}
+          elixir-version: ${{ steps.declarations.outputs.elixir }}
+          otp-version: ${{ steps.declarations.outputs.otp }}
 
       - name: Check and fetch locked dependencies
         run: mix deps.get --check-locked
@@ -85,9 +91,6 @@ jobs:
         run: pipx run --spec 'reuse[charset-normalizer]==6.3.0' reuse lint -q
 
       - name: Check Hex package and notebook declarations
-        id: package
-        env:
-          MIX_ENV: dev
         run: |
           steps=$(yq -o=json '.jobs."release-archives".steps' .github/workflows/ci.yml)
           release=$(jq -ce '
@@ -103,6 +106,7 @@ jobs:
             exit 1
           fi
 
+          sha=$(git rev-parse HEAD)
           work=$(mktemp -d)
           trap 'rm -rf -- "$work"' EXIT
           mkdir "$work/action" "$work/clean"
@@ -119,9 +123,9 @@ jobs:
           mix hex.build --output "$work/package.tar"
           (
             cd "$work/clean"
-            mix run --no-mix-exs "$work/action/invoke.exs" inspect "$package" "$directory" "$GITHUB_SHA" "$work" ""
+            mix run --no-mix-exs "$work/action/invoke.exs" inspect "$package" "$directory" "$sha" "$work" ""
           )
-          python3 -B -E -s "$work/action/archive.py" qualify "$package" "$directory" "$GITHUB_SHA" "$work"
+          python3 -B -E -s "$work/action/archive.py" qualify "$package" "$directory" "$sha" "$work"
 
           (cd "$work/unpacked" && find . -type f -name '*.livemd' | sed 's|^\./||' | LC_ALL=C sort) > "$work/shipped"
           git ls-files '*.livemd' | LC_ALL=C sort > "$work/tracked"
@@ -131,7 +135,11 @@ jobs:
             exit 1
           fi
           notebooks=$(jq -Rsc 'split("\n")[:-1]' "$work/shipped")
-          printf 'hex-version=%s\nnotebooks=%s\n' "$hex_version" "$notebooks" >> "$GITHUB_OUTPUT"
+          printf 'hex-version=%s\nnotebooks=%s\n' "$hex_version" "$notebooks" > _build/edit-gate/package
+
+      - name: Export the package declaration
+        id: package
+        run: cat _build/edit-gate/package >> "$GITHUB_OUTPUT"
 
       - name: Check consumer install snippets
         run: |

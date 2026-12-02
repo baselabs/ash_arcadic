@@ -30,7 +30,8 @@ The edit gate checks the toolchain and database image declarations, the
 lockfile and dependency audits, formatting, source lint, SPDX licensing,
 and install snippets. It checks the Hex package declaration against
 the files and metadata Hex would ship, and passes the notebook list
-to integration.
+to integration. `.github/covering.toml` declares the gate commands in
+order.
 
 ### Qualification-only checks
 

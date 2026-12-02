@@ -1,0 +1,100 @@
+# SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
+# Covering parity: the edit-computable gate, in the order gate.yml's `edit` job runs it. Each
+# `gate` entry equals one of that job's `run` steps. ci.yml and quick.yml both call gate.yml, so
+# a branch's covering run and qualification check the same things.
+
+setup = ["actions/checkout", "erlef/setup-beam"]
+
+gate = [
+  '''
+mkdir -p _build/edit-gate
+scripts/toolchain.sh > _build/edit-gate/toolchain
+''',
+  '''
+image=$(yq -er '.jobs.integration.with.image' .github/workflows/ci.yml)
+if [[ ! "$image" =~ ^arcadedata/arcadedb:[a-zA-Z0-9._-]+@sha256:[0-9a-f]{64}$ ]]; then
+  echo "Expected a digest-pinned ArcadeDB image in ci.yml" >&2
+  exit 1
+fi
+echo "image=$image" > _build/edit-gate/image
+''',
+  "mix deps.get --check-locked",
+  "mix format --check-formatted --no-compile",
+  '''
+mix deps.compile credo mix_audit sobelow --include-children
+mix 'do' loadpaths --no-compile --no-listeners + credo + sobelow --exit --private --no-router + audit
+''',
+  "pipx run --spec 'reuse[charset-normalizer]==6.3.0' reuse lint -q",
+  '''
+steps=$(yq -o=json '.jobs."release-archives".steps' .github/workflows/ci.yml)
+release=$(jq -ce '
+  map(select((.uses // "") | startswith("baselabs/.github/.github/actions/hex-publish@")))
+  | if length == 1 then .[0] else error("expected one Hex qualification step") end
+' <<< "$steps")
+action=$(jq -er '.uses' <<< "$release")
+package=$(jq -er '.with.package' <<< "$release")
+directory=$(jq -er '.with."package-directory"' <<< "$release")
+if [[ ! "${action##*@}" =~ ^[0-9a-f]{40}$ || "$directory" != . ]] ||
+  ! jq -e '.with.operation == "qualify"' <<< "$release" > /dev/null; then
+  echo "Expected a pinned Hex qualification action for the root package" >&2
+  exit 1
+fi
+
+sha=$(git rev-parse HEAD)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+mkdir "$work/action" "$work/clean"
+# Reuse the release action's archive inspector and declaration comparison.
+base="https://raw.githubusercontent.com/baselabs/.github/${action##*@}/.github/actions/hex-publish"
+curl --fail-early --fail --silent --show-error --max-time 30 \
+  "$base/{hex-version,invoke.exs,release.exs,archive.py,hex_contract.py}" --output "$work/action/#1"
+hex_version=$(< "$work/action/hex-version")
+[[ "$hex_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+(
+  cd "$work/clean"
+  mix local.hex "$hex_version" --force
+)
+mix hex.build --output "$work/package.tar"
+(
+  cd "$work/clean"
+  mix run --no-mix-exs "$work/action/invoke.exs" inspect "$package" "$directory" "$sha" "$work" ""
+)
+python3 -B -E -s "$work/action/archive.py" qualify "$package" "$directory" "$sha" "$work"
+
+(cd "$work/unpacked" && find . -type f -name '*.livemd' | sed 's|^\./||' | LC_ALL=C sort) > "$work/shipped"
+git ls-files '*.livemd' | LC_ALL=C sort > "$work/tracked"
+unshipped=$(LC_ALL=C comm -23 "$work/tracked" "$work/shipped")
+if [ -n "$unshipped" ] || [ ! -s "$work/shipped" ]; then
+  printf 'Expected every tracked notebook in the Hex package and at least one shipped notebook.\nUnshipped:\n%s\n' "$unshipped" >&2
+  exit 1
+fi
+notebooks=$(jq -Rsc 'split("\n")[:-1]' "$work/shipped")
+printf 'hex-version=%s\nnotebooks=%s\n' "$hex_version" "$notebooks" > _build/edit-gate/package
+''',
+  '''
+elixir scripts/check_install_snippets.exs
+elixir scripts/check_install_snippets_test.exs
+''',
+]
+
+[[ci_only]]
+job = "edit"
+step = "Export the toolchain and image"
+reason = "Hands the checked toolchain and ArcadeDB image to later jobs as outputs; it checks nothing."
+
+[[ci_only]]
+job = "edit"
+step = "Verify installed Elixir and Erlang/OTP"
+reason = "Compares the runner's installed Elixir and OTP with .tool-versions; a workstation uses its own install."
+
+[[ci_only]]
+job = "edit"
+step = "Export the package declaration"
+reason = "Hands the Hex client version and the shipped notebook list to later jobs as outputs; it checks nothing."
+
+[[ignore_env]]
+name = "MIX_OS_CONCURRENCY_LOCK"
+reason = "Turns off Mix's build lock in CI jobs that run one mix process at a time; it changes no check result."
