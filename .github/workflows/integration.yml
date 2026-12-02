@@ -67,10 +67,14 @@ jobs:
         image: ${{ inputs.image }}
         ports:
           - 2480:2480
+          - 50051 # Docker selects the host port to avoid ephemeral port collisions.
         env:
           JAVA_OPTS: >-
             -Darcadedb.server.rootPassword=arcadedb_dev_password
             -Darcadedb.server.mode=development
+            -Darcadedb.server.plugins=GRPC:com.arcadedb.server.grpc.GrpcServerPlugin
+            -Darcadedb.grpc.enabled=true
+            -Darcadedb.grpc.port=50051
 
     env:
       MIX_ENV: test
@@ -130,6 +134,8 @@ jobs:
           python3 -c 'import json,sys; print("ArcadeDB", json.load(sys.stdin).get("version"))' <<< "$server"
 
       - name: Test (unit + integration)
+        env:
+          ARCADIC_TEST_GRPC_PORT: ${{ job.services.arcadedb.ports['50051'] }}
         run: mix test --warnings-as-errors --include integration
 
   # Every notebook the Hex package ships runs top to bottom against this checkout and a live

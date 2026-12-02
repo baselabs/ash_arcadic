@@ -13,6 +13,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Support Arcadic 4 alongside Arcadic 3.1 and exercise generated uniqueness
+  constraints over HTTP and gRPC.
+
+### Fixed
+
+- Surface Arcadic's taken-name and ambiguous conflict verdicts as redacted backend
+  failures. Confirmed duplicates still report a uniqueness error, including at commit.
+- Report an unconfirmed transaction commit as a redacted backend failure with
+  `outcome_unknown`. Do not replay writes whose effects are unconfirmed or partial.
+- Return generic gRPC server rejections without retrying the write.
+
 ## [4.0.0] - 2026-12-02
 
 ### Changed

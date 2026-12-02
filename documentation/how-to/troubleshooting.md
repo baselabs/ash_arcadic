@@ -21,6 +21,16 @@ non-UTF-8 binary inside an untyped collection. Use a declared binary type or
 encode the bytes explicitly. The error omits the rejected values. See
 [Stored values](../topics/resources/resources.md#stored-values).
 
+An `already_exists` reason means ArcadeDB reported a taken name or an ambiguous
+conflict. Check the operation and its target. Confirmed unique-index violations
+return `duplicate_key` and appear as `Ash.Error.Changes.InvalidChanges` on writes
+and at transaction commit.
+
+An `outcome_unknown` reason means a dispatched operation may already have taken
+effect. Read back the affected state before retrying. AshArcadic does not replay
+the write or commit. Schema tasks report `schema_outcome_unknown` when a
+transport error leaves a schema operation unconfirmed.
+
 ## Tenants, reads, and writes
 
 | Symptom | What to check |

@@ -12,8 +12,7 @@ defmodule AshArcadic.Transaction do
   # `$callers`-child of the transaction owner. No ETS, no `Process.info`, no cross-process
   # reads. Supersedes the main spec §12's `$callers`-aware framing (Plan-3 spec §3/§4).
 
-  alias Arcadic.Conn
-  alias Ash.Error.Changes.InvalidChanges
+  alias Arcadic.{Conn, Error, TransportError}
   alias AshArcadic.DataLayer
   alias AshArcadic.Errors.TransactionConflict
 
@@ -142,9 +141,12 @@ defmodule AshArcadic.Transaction do
         :ok ->
           {:ok, result}
 
+        {:error, %TransportError{reason: :outcome_unknown} = error} ->
+          DataLayer.write_request_error("ArcadeDB transaction commit", error)
+
         {:error, error} ->
           rollback_or_log()
-          {:error, commit_error(error)}
+          commit_error(error)
       end
     rescue
       exception ->
@@ -164,16 +166,17 @@ defmodule AshArcadic.Transaction do
     end
   end
 
-  defp commit_error(%Arcadic.Error{reason: :concurrent_modification}),
-    do: TransactionConflict.exception([])
+  defp commit_error(%Error{reason: :concurrent_modification}),
+    do: {:error, TransactionConflict.exception([])}
 
-  defp commit_error(%Arcadic.Error{reason: :duplicate_key} = error),
-    do: InvalidChanges.exception(message: DataLayer.redact_db_error(error))
+  defp commit_error(%Error{reason: reason} = error)
+       when reason in [:duplicate_key, :already_exists],
+       do: DataLayer.write_request_error("ArcadeDB transaction commit", error)
 
-  defp commit_error(_error), do: :transaction_commit_failed
+  defp commit_error(_error), do: {:error, :transaction_commit_failed}
 
   @doc false
-  def reject_conflict({:error, %Arcadic.Error{reason: :concurrent_modification}} = result, conn) do
+  def reject_conflict({:error, %Error{reason: :concurrent_modification}} = result, conn) do
     if is_binary(conn.session_id) and in_transaction?() do
       rollback_throw(TransactionConflict.exception([]))
     else

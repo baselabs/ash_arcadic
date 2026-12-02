@@ -16,7 +16,9 @@ defmodule AshArcadic.DataLayer.WriteCommandRetryTest do
 
   use ExUnit.Case, async: true
 
+  alias Arcadic.{Error, TransportError}
   alias AshArcadic.DataLayer
+  alias AshArcadic.Errors.BackendFailed
   alias AshArcadic.Test.FlakyCommandTransport
 
   @conflict {:error, %Arcadic.Error{reason: :concurrent_modification}}
@@ -73,27 +75,79 @@ defmodule AshArcadic.DataLayer.WriteCommandRetryTest do
     end
   end
 
-  describe "deterministic error classes are NEVER retried" do
-    # Post-send ambiguity (:timeout — a committed-but-unacked write would duplicate) and
-    # permanent failures (parse/auth/db-missing/unique) must fail on the first attempt.
-    @deterministic_classes [
-      :timeout,
+  describe "backend failures outside the retry classes" do
+    @backend_failures [
+      :aborted,
+      :already_exists,
+      :cursor_buffer_exceeded,
       :database_not_found,
+      :failed_precondition,
+      :forbidden,
+      :grpc_rejected,
+      :invalid_statement,
+      :not_found,
+      :not_idempotent,
       :parse_error,
-      :unauthorized,
-      :duplicate_key,
-      :not_idempotent
+      :partial_commit,
+      :resource_exhausted,
+      :timeout,
+      :unauthorized
     ]
 
-    for reason <- @deterministic_classes do
-      test "#{reason}: single attempt, error passed through unchanged", %{conn: conn} do
+    for reason <- @backend_failures do
+      test "#{reason} maps to a redacted backend failure without replay", %{conn: conn} do
         reason = unquote(reason)
-        error = {:error, %Arcadic.Error{reason: reason}}
-        FlakyCommandTransport.reset([], error)
+        driver_error = %Error{reason: reason, message: "private value", detail: "private detail"}
+        FlakyCommandTransport.reset([{:error, driver_error}])
 
-        assert ^error = DataLayer.write_command(conn, "CREATE (n:Stub)", %{})
+        assert {:error, ^driver_error} = DataLayer.write_command(conn, "CREATE (n:Stub)", %{})
         assert FlakyCommandTransport.calls() == 1
+
+        assert {:error, %BackendFailed{operation: "write", reason: message}} =
+                 DataLayer.write_request_error("write", driver_error)
+
+        assert {:error, %BackendFailed{operation: "read", reason: ^message}} =
+                 DataLayer.read_request_error("read", driver_error)
+
+        assert message == "ArcadeDB error (#{reason})"
       end
+    end
+
+    test "an unknown outcome attempts the statement exactly once", %{conn: conn} do
+      driver_error = %TransportError{reason: :outcome_unknown}
+      FlakyCommandTransport.reset([{:error, driver_error}], {:ok, [%{"would" => "replay"}]})
+
+      assert {:error, ^driver_error} = DataLayer.write_command(conn, "CREATE (n:Stub)", %{})
+      assert FlakyCommandTransport.calls() == 1
+
+      assert {:error, %BackendFailed{reason: "ArcadeDB transport error (outcome_unknown)"}} =
+               DataLayer.write_request_error("write", driver_error)
+    end
+
+    test "partial progress prevents a retry even with a retriable reason", %{conn: conn} do
+      driver_error = %Error{
+        reason: :server_error,
+        batch_progress: %{partial_commit: true, vertices_created: 1, edges_created: 0}
+      }
+
+      FlakyCommandTransport.reset([{:error, driver_error}])
+
+      assert {:error, ^driver_error} = DataLayer.write_command(conn, "CREATE (n:Stub)", %{})
+      assert FlakyCommandTransport.calls() == 1
+    end
+
+    test "a confirmed duplicate reports a uniqueness error without replay", %{conn: conn} do
+      driver_error = %Error{reason: :duplicate_key, message: "private value"}
+      FlakyCommandTransport.reset([{:error, driver_error}])
+
+      assert {:error, ^driver_error} = DataLayer.write_command(conn, "CREATE (n:Stub)", %{})
+      assert FlakyCommandTransport.calls() == 1
+
+      assert {:error,
+              %Ash.Error.Changes.InvalidChanges{
+                message: "ArcadeDB error (duplicate_key)",
+                value: nil
+              }} = DataLayer.write_request_error("write", driver_error)
     end
   end
 

@@ -5,6 +5,8 @@
 defmodule AshArcadic.TransactionTest do
   use ExUnit.Case, async: true
 
+  alias Ash.Error.Changes.InvalidChanges
+  alias AshArcadic.Errors.BackendFailed
   alias AshArcadic.Transaction
 
   setup do
@@ -415,6 +417,54 @@ defmodule AshArcadic.TransactionTest do
       assert_received {:stub_transport, :commit}
       assert_received {:stub_transport, :rollback}
       refute AshArcadic.Transaction.in_transaction?()
+    end
+
+    test "commit distinguishes a confirmed duplicate from a taken name", %{base: base} do
+      for reason <- [:duplicate_key, :already_exists] do
+        Process.put(:stub_commit_result, {:error, %Arcadic.Error{reason: reason}})
+
+        assert {:error, error} =
+                 Transaction.run(fn ->
+                   assert {:ok, _} = Transaction.resolve_conn(base, :write)
+                   :staged
+                 end)
+
+        case reason do
+          :duplicate_key ->
+            assert %InvalidChanges{message: "ArcadeDB error (duplicate_key)", value: nil} = error
+
+          :already_exists ->
+            assert %BackendFailed{
+                     operation: "ArcadeDB transaction commit",
+                     reason: "ArcadeDB error (already_exists)"
+                   } = error
+        end
+
+        assert_received {:stub_transport, :commit}
+        assert_received {:stub_transport, :rollback}
+      end
+    end
+
+    test "an unconfirmed commit surfaces its verdict without trying the transaction again", %{
+      base: base
+    } do
+      driver_error = %Arcadic.TransportError{reason: :outcome_unknown}
+      Process.put(:stub_commit_result, {:error, driver_error})
+
+      assert {:error,
+              %BackendFailed{
+                operation: "ArcadeDB transaction commit",
+                reason: "ArcadeDB transport error (outcome_unknown)"
+              }} =
+               Transaction.run(fn ->
+                 assert {:ok, _} = Transaction.resolve_conn(base, :write)
+                 :staged
+               end)
+
+      assert_received {:stub_transport, :begin}
+      assert_received {:stub_transport, :commit}
+      refute_received {:stub_transport, _}
+      refute Transaction.in_transaction?()
     end
 
     # If the commit-failure cleanup rollback ALSO fails, run/1 logs value-free (never the

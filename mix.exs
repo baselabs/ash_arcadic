@@ -54,7 +54,7 @@ defmodule AshArcadic.MixProject do
       {:ash, ">= 3.38.1 and < 4.0.0-0"},
       {:spark, ">= 2.3.3 and < 3.0.0-0"},
       {:splode, "~> 0.3"},
-      {:arcadic, "~> 3.1"},
+      {:arcadic, "~> 3.1 or ~> 4.0"},
       # The CDC transport for the optional `AshArcadic.Replicant.*` sink. `optional: true`
       # so non-CDC hosts don't pull it (nor its Postgrex replication deps); a host that
       # uses the sink adds `replicant` to its own deps.
@@ -74,6 +74,7 @@ defmodule AshArcadic.MixProject do
       {:simple_sat, "~> 0.1"},
 
       # Dev/Test
+      {:protobuf, "~> 0.17.1", only: :test},
       {:ex_doc, "~> 0.31", only: [:dev, :test], runtime: false},
       {:ex_check, "~> 0.16", only: [:dev, :test], runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},

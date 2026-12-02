@@ -26,6 +26,9 @@ defmodule AshArcadic.Schema.Migration do
   def execute(conn, operations, prerequisites \\ []) do
     with :ok <- each(prerequisites, & &1.(conn)) do
       each(operations, &execute_operation(conn, &1)) |> redact()
+    else
+      {:error, %TransportError{}} = error -> redact(error)
+      {:error, _} = error -> error
     end
   end
 
@@ -317,7 +320,7 @@ defmodule AshArcadic.Schema.Migration do
   defp redact({:error, %TransportError{}}), do: {:error, :schema_outcome_unknown}
 
   defp redact({:error, %Error{reason: reason}})
-       when reason in [:migration_lease_lost, :timeout, :unexpected_response],
+       when reason in [:migration_lease_lost, :partial_commit, :timeout, :unexpected_response],
        do: {:error, :schema_outcome_unknown}
 
   defp redact({:error, %Error{http_status: status}}) when status in 500..599,

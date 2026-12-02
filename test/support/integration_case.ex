@@ -11,16 +11,16 @@ defmodule AshArcadic.Test.IntegrationCase do
   """
   use ExUnit.CaseTemplate
 
+  alias Arcadic.Transport.HTTP
   alias AshArcadic.Test.TestURL
 
   using do
     quote do
       @moduletag :integration
-      use ExUnit.Case, async: false
     end
   end
 
-  setup_all do
+  setup_all context do
     url = TestURL.base()
     pass = System.get_env("ARCADIC_TEST_PASSWORD", "arcadedb_dev_password")
     database = "ashx_" <> Base.encode16(:crypto.strong_rand_bytes(4), case: :lower)
@@ -28,7 +28,12 @@ defmodule AshArcadic.Test.IntegrationCase do
 
     :ok = Arcadic.Server.create_database!(admin, database)
     Application.put_env(:ash_arcadic, :integration_database, database)
-    on_exit(fn -> Arcadic.Server.drop_database(admin, database) end)
+    Application.put_env(:ash_arcadic, :integration_transport, Map.get(context, :transport, HTTP))
+
+    on_exit(fn ->
+      Application.delete_env(:ash_arcadic, :integration_transport)
+      Arcadic.Server.drop_database(admin, database)
+    end)
 
     {:ok, database: database, admin: admin}
   end

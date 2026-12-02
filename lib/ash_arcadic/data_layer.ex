@@ -3645,19 +3645,20 @@ defmodule AshArcadic.DataLayer do
     end
   end
 
-  # Retriable autocommit-write classes: `:concurrent_modification` (the MVCC bucket-contention
-  # conflict) and `:server_error` — arcadic's catch-all REMAINDER after the deterministic classes
-  # get their own atoms (:parse_error/:duplicate_key/:not_idempotent/:unauthorized/
-  # :database_not_found/:timeout). Probed 2026-07-15: concurrent FIRST writes to a brand-new type
-  # race its auto-creation and throw `CommandExecutionException` → :server_error (cold-start
-  # stampede) — transient, converges on retry. A deterministic :server_error merely re-fails with
-  # bounded extra latency (autocommit is all-or-nothing, so re-running is always SAFE); :timeout is
-  # deliberately NOT retriable (post-send ambiguity — a committed-but-unacked write would duplicate).
+  # Retry confirmed MVCC conflicts. Preserve the HTTP cold-start retry: concurrent first
+  # writes can race type creation and return `:server_error`. The gRPC classifier can
+  # also use that reason for an unrecognized terminal rejection, so exclude it there.
+  # A partial commit or an unconfirmed outcome may already have applied a write.
   @autocommit_retriable [:concurrent_modification, :server_error]
 
   defp autocommit_write(conn, cypher, params, attempt) do
     case Arcadic.command(conn, cypher, params, retries: @write_server_retries) do
-      {:error, %Arcadic.Error{reason: reason}} = error when reason in @autocommit_retriable ->
+      {:error, %Arcadic.Error{batch_progress: %{partial_commit: true}}} = error ->
+        error
+
+      {:error, %Arcadic.Error{reason: reason}} = error
+      when reason in @autocommit_retriable and
+             (reason != :server_error or conn.transport != Arcadic.Transport.Grpc) ->
         if attempt < write_conflict_attempts() do
           Process.sleep(write_backoff_ms(attempt))
           autocommit_write(conn, cypher, params, attempt + 1)
@@ -3966,6 +3967,7 @@ defmodule AshArcadic.DataLayer do
     {:error, InvalidChanges.exception(message: redact_db_error(error))}
   end
 
+  # Taken names and unclassified conflicts (`:already_exists`) are backend failures.
   def write_request_error(operation, error),
     do: backend_failure(operation, redact_db_error(error))
 

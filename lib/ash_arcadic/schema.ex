@@ -340,6 +340,7 @@ defmodule AshArcadic.Schema do
     case Live.inspect_schema(route.conn, List.last(entries).schema, route.target) do
       {:ok, [], settings} -> {:ok, 0, settings}
       {:ok, changes, settings} -> {:error, {:schema_drift, changes ++ settings}}
+      {:error, %TransportError{}} = error -> error
       {:error, _} -> {:error, :schema_operation_failed}
     end
   end
@@ -497,6 +498,7 @@ defmodule AshArcadic.Schema do
        when reason in [
               :interrupted_migration,
               :migration_lease_lost,
+              :partial_commit,
               :timeout,
               :unexpected_response
             ],
