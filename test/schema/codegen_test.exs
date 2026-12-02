@@ -86,6 +86,51 @@ defmodule AshArcadic.Schema.CodegenTest do
     end
   end
 
+  defmodule ScopedNullableIdentity do
+    use Ash.Resource, domain: nil, data_layer: AshArcadic.DataLayer
+
+    arcade do
+      client OfflineClient
+    end
+
+    attributes do
+      uuid_primary_key :id
+      attribute :org_id, :string, allow_nil?: false
+      attribute :title, :string
+    end
+
+    multitenancy do
+      strategy :attribute
+      attribute :org_id
+    end
+
+    identities do
+      identity :by_title, [:title]
+    end
+  end
+
+  defmodule ContextNullableComposite do
+    use Ash.Resource, domain: nil, data_layer: AshArcadic.DataLayer
+
+    arcade do
+      client OfflineClient
+    end
+
+    attributes do
+      uuid_primary_key :id
+      attribute :category, :string, allow_nil?: false
+      attribute :title, :string
+    end
+
+    multitenancy do
+      strategy :context
+    end
+
+    identities do
+      identity :by_category_and_title, [:category, :title]
+    end
+  end
+
   defmodule ComputedIdentity do
     use Ash.Resource, domain: nil, data_layer: AshArcadic.DataLayer
 
@@ -140,6 +185,11 @@ defmodule AshArcadic.Schema.CodegenTest do
 
     attributes do
       uuid_primary_key :id
+      attribute :title, :string
+    end
+
+    identities do
+      identity :by_title, [:title]
     end
 
     def tenant_db(_tenant), do: "ContextCustom"
@@ -293,6 +343,41 @@ defmodule AshArcadic.Schema.CodegenTest do
     assert Codegen.generate([target], dir, check: true) == []
   end
 
+  test "a context identity on one nullable key still generates a SKIP index" do
+    [target] = Target.derive([ContextCustomRule])
+    [{_label, %{"indexes" => indexes}}] = Map.to_list(Snapshot.build(target))
+    assert Enum.any?(indexes, &match?(%{"fields" => ["title"], "nulls" => "SKIP"}, &1))
+  end
+
+  test "codegen drops a skipped legacy identity and preserves a global single-key index", %{
+    dir: dir
+  } do
+    [target] = Target.derive([SchemaHistory.NullableEntry])
+    before = SchemaHistory.write_legacy_identity_history!(target, dir)
+    current = Snapshot.build(target)
+    label = "SchemaNullableEntry"
+
+    assert %{
+             up: [{:drop_index, ^label, old_index, false}],
+             down: [{:create_index, ^label, old_index}],
+             data_changes: []
+           } = Plan.build(before, current, false)
+
+    assert %{"fields" => ["title", "org_key"], "kind" => "UNIQUE", "nulls" => "SKIP"} = old_index
+
+    assert [
+             %{"fields" => ["id"], "kind" => "UNIQUE"},
+             %{"fields" => ["org_key"], "kind" => "NOTUNIQUE"},
+             %{"fields" => ["reference"], "kind" => "UNIQUE", "nulls" => "SKIP"}
+           ] = current[label]["indexes"]
+
+    assert [%{stem: "0000000000000000002_drop_nullable_unique_indexes", snapshot: snapshot}] =
+             Codegen.generate([target], dir, name: "drop_nullable_unique_indexes")
+
+    assert %{"version" => 2, "schema" => ^current} = Jason.decode!(snapshot)
+    assert Codegen.generate([target], dir, check: true) == []
+  end
+
   test "check and dry-run leave an absent output directory absent", %{dir: dir, target: target} do
     assert_raise Ash.Error.Framework.PendingCodegen, fn ->
       Codegen.generate([target], dir, check: true)
@@ -329,17 +414,21 @@ defmodule AshArcadic.Schema.CodegenTest do
     end
   end
 
-  test "unsupported identities report the declaration position without values" do
+  test "unsupported identities report the declaration name without values" do
     cases = [
-      {FilteredIdentity, "has a filter"},
-      {EqualNulls, "requires equal nulls on a nullable key"},
-      {ComputedIdentity, "includes a calculated or non-stored key"},
-      {ContextUnique, "requires uniqueness across context databases"}
+      {FilteredIdentity, :private_identity, "has a filter"},
+      {EqualNulls, :private_identity, "requires equal nulls on a nullable key"},
+      {ComputedIdentity, :private_identity, "includes a calculated or non-stored key"},
+      {ContextUnique, :private_identity, "requires uniqueness across context databases"},
+      {ScopedNullableIdentity, :by_title,
+       "has a nullable key in a composite index with nils_distinct?: true"},
+      {ContextNullableComposite, :by_category_and_title,
+       "has a nullable key in a composite index with nils_distinct?: true"}
     ]
 
-    for {resource, reason} <- cases do
+    for {resource, identity, reason} <- cases do
       assert_raise Mix.Error,
-                   "Identity #1 #{reason}. Use skip_unique_indexes to manage it separately.",
+                   "Identity #{inspect(identity)} #{reason}. Use skip_unique_indexes to manage it separately.",
                    fn -> Snapshot.build(hd(Target.derive([resource]))) end
     end
   end

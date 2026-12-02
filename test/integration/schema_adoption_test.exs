@@ -8,6 +8,7 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
   import ExUnit.CaptureIO
 
   alias Arcadic.{Conn, MigrationSource, Migrator, Server}
+  alias Ash.Error.Changes.InvalidChanges
   alias AshArcadic.DataLayer
   alias AshArcadic.Schema.{Codegen, Target}
   alias AshArcadic.Test.{IntegrationClient, SchemaHistory}
@@ -121,6 +122,35 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
     end
   end
 
+  test "unique indexes with NULL_STRATEGY SKIP exempt only all-null keys", %{admin: conn} do
+    sql!(conn, "CREATE VERTEX TYPE IdentityNullProbe")
+    sql!(conn, "CREATE PROPERTY IdentityNullProbe.first_key STRING")
+    sql!(conn, "CREATE PROPERTY IdentityNullProbe.second_key STRING")
+    sql!(conn, "CREATE PROPERTY IdentityNullProbe.single_key STRING")
+
+    sql!(
+      conn,
+      "CREATE INDEX ON IdentityNullProbe (first_key, second_key) UNIQUE NULL_STRATEGY SKIP"
+    )
+
+    sql!(conn, "CREATE INDEX ON IdentityNullProbe (single_key) UNIQUE NULL_STRATEGY SKIP")
+
+    sql!(conn, "INSERT INTO IdentityNullProbe SET first_key = NULL, single_key = NULL")
+    sql!(conn, "INSERT INTO IdentityNullProbe SET first_key = NULL, single_key = NULL")
+
+    for statement <- [
+          "INSERT INTO IdentityNullProbe SET first_key = :key",
+          "INSERT INTO IdentityNullProbe SET second_key = :key",
+          "INSERT INTO IdentityNullProbe SET single_key = :key"
+        ] do
+      params = %{"key" => "present"}
+      sql!(conn, statement, params)
+
+      assert {:error, %Arcadic.Error{reason: :duplicate_key}} =
+               Arcadic.command(conn, statement, params, language: "sql")
+    end
+  end
+
   test "adoption checks live schema and assertions under the lease", %{admin: conn} do
     [target] = Target.derive([Article])
 
@@ -217,6 +247,40 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
     insert_entry(series, 1, "duplicate-tenant")
   end
 
+  test "the generated identity index removal permits missing keys and passes schema adoption", %{
+    admin: admin
+  } do
+    conn = create_test_database(admin, :schema_history_database)
+    [target] = Target.derive([SchemaHistory.NullableEntry])
+    root = Path.join(System.tmp_dir!(), "ash_arcadic_identity_nulls_#{conn.database}")
+    on_exit(fn -> File.rm_rf!(root) end)
+    args = ["--domains", inspect(SchemaHistory.NullableDomain), "--migrations-path", root]
+    namespace = [namespace: "ash_arcadic_" <> Target.stream_id(target)]
+
+    SchemaHistory.write_legacy_identity_history!(target, root)
+    assert :ok = DataLayer.migrate(args)
+
+    assert {:ok, %{title: nil, id: first_id}} = create_nullable_entry()
+    assert {:error, %Ash.Error.Invalid{errors: errors}} = create_nullable_entry()
+    assert [%InvalidChanges{message: "ArcadeDB error (duplicate_key)", value: nil}] = errors
+
+    assert [%{}] = Codegen.generate([target], root, name: "drop_nullable_unique_indexes")
+    assert_mix_failure(:schema_drift, fn -> Verify.run(args) end)
+    assert :ok = DataLayer.migrate(args)
+
+    assert {:ok, %{title: nil, id: second_id}} = create_nullable_entry()
+    refute first_id == second_id
+    assert :ok = Verify.run(args)
+
+    assert {:ok, history} = Migrator.history(conn, namespace)
+    assert [%{version: 1, status: :applied}, %{version: 2, status: :applied}] = history.entries
+
+    assert_mix_failure(:duplicate_index_keys, fn -> DataLayer.rollback(args ++ ["--to", "1"]) end)
+    assert {:ok, ^history} = Migrator.history(conn, namespace)
+
+    assert :ok = Baseline.run(args ++ ["--version", "2"])
+  end
+
   test "the floor protects an empty adopted type from reversal and owned database drop", %{
     admin: admin
   } do
@@ -305,6 +369,13 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
     SchemaHistory.Entry
     |> Ash.Changeset.for_create(action, attrs, domain: SchemaHistory.Domain, tenant: tenant)
     |> Ash.create!()
+  end
+
+  defp create_nullable_entry do
+    Ash.create(SchemaHistory.NullableEntry, %{},
+      domain: SchemaHistory.NullableDomain,
+      tenant: "same-tenant"
+    )
   end
 
   defp entry_index_names(conn) do

@@ -38,7 +38,7 @@ defmodule AshArcadic.Test.SchemaHistory do
         public?: true
 
       attribute :org_id, :string, source: :org_key, allow_nil?: false
-      attribute :title, :string
+      attribute :title, :string, allow_nil?: false
     end
 
     multitenancy do
@@ -69,8 +69,69 @@ defmodule AshArcadic.Test.SchemaHistory do
     end
   end
 
+  defmodule NullableEntry do
+    @moduledoc false
+    use Ash.Resource, domain: nil, data_layer: AshArcadic.DataLayer
+
+    arcade do
+      client Client
+      label :SchemaNullableEntry
+      skip_unique_indexes [:by_title]
+    end
+
+    attributes do
+      uuid_primary_key :id
+      attribute :org_id, :string, source: :org_key, allow_nil?: false
+      attribute :title, :string
+      attribute :reference, :string
+    end
+
+    multitenancy do
+      strategy :attribute
+      attribute :org_id
+    end
+
+    actions do
+      defaults [:read, create: [:title, :reference]]
+    end
+
+    identities do
+      identity :by_title, [:title]
+      identity :by_reference, [:reference], all_tenants?: true
+    end
+  end
+
+  defmodule NullableDomain do
+    @moduledoc false
+    use Ash.Domain, validate_config_inclusion?: false
+
+    resources do
+      resource NullableEntry
+    end
+  end
+
   def write_legacy_history!(target, root) do
-    schema = legacy_schema(target)
+    write_history!(target, root, legacy_schema(target))
+  end
+
+  def write_legacy_identity_history!(target, root) do
+    index = %{
+      "name" => "SchemaNullableEntry[title,org_key]",
+      "fields" => ["title", "org_key"],
+      "kind" => "UNIQUE",
+      "nulls" => "SKIP",
+      "explicit" => false
+    }
+
+    schema =
+      update_in(Snapshot.build(target), ["SchemaNullableEntry", "indexes"], fn indexes ->
+        Enum.sort_by([index | indexes], & &1["name"])
+      end)
+
+    write_history!(target, root, schema)
+  end
+
+  defp write_history!(target, root, schema) do
     plan = Plan.build(%{}, schema, false)
     directory = Target.directory(target, root)
     stream = Target.stream_id(target)

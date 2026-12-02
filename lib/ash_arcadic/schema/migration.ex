@@ -85,7 +85,7 @@ defmodule AshArcadic.Schema.Migration do
   defp preflight_operation(conn, {types, indexes}, {:create_index, label, index}) do
     with :ok <- check_index(indexes, label, index) do
       if types[label] && index["kind"] == "UNIQUE" do
-        check_duplicates(conn, label, index["fields"])
+        check_duplicates(conn, label, index)
       else
         :ok
       end
@@ -157,8 +157,8 @@ defmodule AshArcadic.Schema.Migration do
   defp live_index_kind("NOTUNIQUE"), do: {"LSM_TREE", false}
   defp live_index_kind(kind), do: {kind, false}
 
-  defp check_duplicates(conn, label, fields) do
-    case Live.duplicate_keys?(conn, label, fields) do
+  defp check_duplicates(conn, label, %{"fields" => fields, "nulls" => nulls}) do
+    case Live.duplicate_keys?(conn, label, fields, nulls: nulls) do
       {:ok, false} -> :ok
       {:ok, true} -> {:error, {:duplicate_index_keys, label}}
       {:error, _} = error -> error

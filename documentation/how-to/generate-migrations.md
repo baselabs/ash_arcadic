@@ -34,14 +34,32 @@ Codegen uses stored attribute sources, primary keys, identities, declared edges,
 For edge properties, declare the storage type with the property name, for example
 `properties role: :string`. The same-named action argument must store that type. Declare extra
 indexes in the `custom_indexes` section. Set `migrate? false` on resources whose schema is managed
-outside codegen. Use `skip_unique_indexes` for identities that ArcadeDB cannot enforce, such as
-filtered identities or identities requiring nulls to compare equal.
+outside codegen.
 
 A source or storage-type change requires `--allow-data-change` and an authored migration.
 Review the generated population check and write both directions and the read-only reversal
 preflight. ArcadeDB 26.11.1 permits one index per ordered property list. A generated replacement
 needs a different name and field list. The migration creates and verifies the new index
 before it drops the old one.
+
+### Identity indexes
+
+Generated identity indexes use the stored identity keys. For attribute tenancy, codegen also
+includes the tenant discriminator unless the identity sets `all_tenants?: true`. For context
+tenancy, the index enforces uniqueness within the tenant database.
+
+With Ash's default `nils_distinct?: true`, a row with any nil identity key never conflicts.
+ArcadeDB's `NULL_STRATEGY SKIP` skips a key only when every indexed field is null. Codegen
+therefore accepts one nullable indexed field by itself and refuses a composite index with any
+nullable field. A single declared key plus a tenant discriminator counts as composite.
+
+Codegen names the identity it cannot enforce. This includes filtered identities, identities
+with calculated or non-stored keys, `nils_distinct?: false` with nullable keys, and
+`all_tenants?: true` with context tenancy. List such identities in `skip_unique_indexes`
+inside the resource's `arcade` block to manage their uniqueness yourself.
+
+For an existing generated index, follow
+[Upgrade identity indexes](upgrading.md#identity-indexes).
 
 ### Upgrade primary-key indexes for attribute tenancy
 

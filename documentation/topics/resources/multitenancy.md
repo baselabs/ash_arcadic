@@ -20,9 +20,10 @@ Generated schema indexes enforce primary-key uniqueness across the shared databa
 using the stored primary-key fields. The data layer includes the discriminator in the
 upsert identity so it only matches rows in the caller's tenant. ArcadeDB rejects a create
 or upsert that would reuse another tenant's primary key. Over HTTP, Ash reports this as
-an invalid change. Generated indexes for declared Ash identities include the discriminator
-unless they set `all_tenants?: true`.
+an invalid change.
 See [Upgrade primary-key indexes](../../how-to/generate-migrations.md#upgrade-primary-key-indexes-for-attribute-tenancy).
+See [Identity indexes](../../how-to/generate-migrations.md#identity-indexes) for how the
+discriminator affects generated indexes for declared Ash identities.
 
 Pass the tenant on operations that require it. Traversal scopes every node
 and, by default, every edge in the path. See [Relationships and traversal](relationships.md).
@@ -41,8 +42,8 @@ mapping for tenants that stringify to the same value. Return a valid
 ArcadeDB identifier. Derive opaque names when tenant identifiers should
 remain private from database operators.
 
-Generated indexes enforce uniqueness within each database. A missing or blank
-tenant stops the action before a query runs. Use a separate transaction for each database.
+A missing or blank tenant stops the action before a query runs. Use a separate
+transaction for each database.
 
 ## Sensitive attributes
 

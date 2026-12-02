@@ -77,11 +77,8 @@ defmodule AshArcadic.Schema.Snapshot do
 
     definitions =
       identities
-      |> Enum.with_index(1)
-      |> Enum.reject(fn {identity, _} -> identity.name in skip end)
-      |> Enum.map(fn {identity, ordinal} ->
-        identity_index(resource, label, tenant, identity, ordinal)
-      end)
+      |> Enum.reject(&(&1.name in skip))
+      |> Enum.map(&identity_index(resource, label, tenant, &1))
 
     tenant_indexes = if tenant, do: tenant_indexes(resource, label, tenant), else: []
 
@@ -105,7 +102,7 @@ defmodule AshArcadic.Schema.Snapshot do
   defp tenant_indexes(resource, label, tenant),
     do: [index(label, physical_fields!(resource, [tenant]), "NOTUNIQUE", "SKIP")]
 
-  defp identity_index(resource, label, tenant, identity, ordinal) do
+  defp identity_index(resource, label, tenant, identity) do
     keys =
       if identity.all_tenants? || is_nil(tenant),
         do: identity.keys,
@@ -118,7 +115,7 @@ defmodule AshArcadic.Schema.Snapshot do
         index(label, fields, "UNIQUE", nulls)
 
       reason ->
-        identity_error!(ordinal, reason)
+        identity_error!(identity.name, reason)
     end
   end
 
@@ -133,17 +130,19 @@ defmodule AshArcadic.Schema.Snapshot do
       not stored_keys?(resource, keys) ->
         "includes a calculated or non-stored key"
 
-      equal_nulls_on_nullable?(resource, identity, keys) ->
-        "requires equal nulls on a nullable key"
+      nullable?(resource, keys) ->
+        nullable_identity_refusal(identity, keys)
 
       true ->
         nil
     end
   end
 
-  @spec identity_error!(pos_integer(), String.t()) :: no_return()
-  defp identity_error!(ordinal, reason) do
-    Mix.raise("Identity ##{ordinal} #{reason}. Use skip_unique_indexes to manage it separately.")
+  @spec identity_error!(atom(), String.t()) :: no_return()
+  defp identity_error!(name, reason) do
+    Mix.raise(
+      "Identity #{inspect(name)} #{reason}. Use skip_unique_indexes to manage it separately."
+    )
   end
 
   defp cross_database?(resource, identity),
@@ -152,8 +151,13 @@ defmodule AshArcadic.Schema.Snapshot do
   defp stored_keys?(_resource, []), do: false
   defp stored_keys?(resource, keys), do: Enum.all?(keys, &Info.stored_field?(resource, &1))
 
-  defp equal_nulls_on_nullable?(resource, identity, keys),
-    do: not identity.nils_distinct? and nullable?(resource, keys)
+  defp nullable_identity_refusal(%{nils_distinct?: false}, _keys),
+    do: "requires equal nulls on a nullable key"
+
+  defp nullable_identity_refusal(_identity, [_, _ | _]),
+    do: "has a nullable key in a composite index with nils_distinct?: true"
+
+  defp nullable_identity_refusal(_identity, [_]), do: nil
 
   defp nullable?(resource, keys),
     do: Enum.any?(keys, &ResourceInfo.attribute(resource, &1).allow_nil?)

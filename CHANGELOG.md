@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `mix ash.migrate` to replace the existing index. Resolve any duplicate keys on the
   reported type before retrying the migration.
   [Upgrade primary-key indexes](documentation/how-to/generate-migrations.md#upgrade-primary-key-indexes-for-attribute-tenancy).
+- **Breaking:** Codegen refuses identities with `nils_distinct?: true` when their generated
+  index is composite and includes a nullable field. This includes an identity key paired
+  with a tenant discriminator. To keep the field nullable, add the identity to
+  `skip_unique_indexes`, then generate and apply a migration to drop the old index.
+  [Upgrade identity indexes](documentation/how-to/upgrading.md#identity-indexes).
 
 ### Fixed
 

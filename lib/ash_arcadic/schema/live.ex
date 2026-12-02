@@ -59,23 +59,27 @@ defmodule AshArcadic.Schema.Live do
   end
 
   defp scan_duplicates(conn, {label, tenant, keys}, {:ok, warnings}) do
-    case duplicate_keys?(conn, label, keys, tenant) do
+    case duplicate_keys?(conn, label, keys, distinct_by: tenant) do
       {:ok, false} -> {:cont, {:ok, warnings}}
       {:ok, true} -> {:cont, {:ok, [{:cross_tenant_primary_keys, :type, label} | warnings]}}
       {:error, _} = error -> {:halt, error}
     end
   end
 
-  def duplicate_keys?(conn, label, keys, distinct_by \\ nil) do
+  def duplicate_keys?(conn, label, keys, opts) do
     columns = Enum.map_join(keys, ", ", &quote_index_field/1)
+    distinct_by = opts[:distinct_by]
 
     count =
       if distinct_by, do: "count(distinct(#{quote_identifier(distinct_by)}))", else: "count(*)"
 
+    # SKIP and INDEX allow repeated all-null keys. Partially null keys still collide.
+    joiner = if opts[:nulls] in ["SKIP", "INDEX"], do: " OR ", else: " AND "
+
     present =
       [distinct_by | keys]
       |> Enum.reject(&is_nil/1)
-      |> Enum.map_join(" AND ", &(quote_index_field(&1) <> " IS NOT NULL"))
+      |> Enum.map_join(joiner, &(quote_index_field(&1) <> " IS NOT NULL"))
 
     statement =
       "SELECT 1 AS present FROM (SELECT #{count} AS key_count FROM #{quote_identifier(label)} " <>

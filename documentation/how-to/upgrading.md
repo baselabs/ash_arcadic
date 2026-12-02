@@ -17,6 +17,26 @@ If your generated schema includes the tenant discriminator in a primary-key
 index, follow [Upgrade primary-key indexes](generate-migrations.md#upgrade-primary-key-indexes-for-attribute-tenancy)
 before deploying the updated application.
 
+## Identity indexes
+
+If codegen names an identity with a nullable field in a composite index, review the
+[identity index rules](generate-migrations.md#identity-indexes). When the application requires
+every indexed field, populate missing values before declaring the fields required. To keep the
+fields nullable, add the identity's name to `skip_unique_indexes` in the resource's `arcade`
+block and arrange application-owned enforcement for complete keys.
+
+Keep the existing migrations and snapshots. Generate and review the next migration, then apply
+and verify it. When skipping an identity, the migration drops its previously generated index.
+
+```sh
+mix ash.codegen update_identity_indexes
+mix ash.migrate
+mix ash_arcadic.verify
+```
+
+Rolling back restores the legacy index. Resolve any partially null duplicate keys before
+rolling back.
+
 ## Attribute sources
 
 If you upgrade from 2.x and declare any attribute sources, migrate the graph
