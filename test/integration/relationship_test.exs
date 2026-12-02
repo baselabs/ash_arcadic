@@ -422,6 +422,20 @@ defmodule AshArcadic.Integration.RelationshipTest do
     assert posts |> Enum.map(& &1.id) == ["p1"]
   end
 
+  test "a relationship pattern filter reads the destination under the caller's tenant" do
+    plain_author("foreign", "org2", "ANN")
+    plain_author("matching", "org1", "Ann")
+    plain_author("other", "org1", "Bob")
+    plain_post("foreign-post", "org2", "Foreign", "foreign")
+    plain_post("matching-post", "org1", "Matching", "matching")
+    plain_post("other-post", "org1", "Other", "other")
+
+    assert {:ok, [%{id: "matching-post"}]} =
+             RelPlainPost
+             |> Ash.Query.filter(exists(author, ilike(name, "an%")))
+             |> Ash.read(tenant: "org1", actor: @admin)
+  end
+
   test "source-on-related != filter (Post where author.name != X)", %{} do
     plain_author("a1", "org1", "Ann")
     plain_author("a2", "org1", "Bob")

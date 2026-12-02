@@ -5,6 +5,8 @@
 defmodule AshArcadic.Integration.TraverseTest do
   use AshArcadic.Test.IntegrationCase
 
+  require Ash.Query
+
   alias AshArcadic.Multitenancy
   alias AshArcadic.Test.{TraverseAttrNode, TraverseContextNode}
 
@@ -54,6 +56,22 @@ defmodule AshArcadic.Integration.TraverseTest do
     refute "Y1" in names
     refute "X2" in names
     refute "X3" in names
+  end
+
+  test "a pattern filter selects traversal destinations across an authorized intermediate",
+       %{admin: admin} do
+    source = create_attr("source", "org1", "Source")
+    create_attr("bridge", "org1", "Bridge")
+    create_attr("target", "org1", "Écho")
+    create_attr("foreign", "org2", "Écho")
+    attr_edge(admin, "source", "bridge", "org1")
+    attr_edge(admin, "bridge", "target", "org1")
+    attr_edge(admin, "source", "foreign", "org1")
+
+    query = Ash.Query.filter(TraverseAttrNode, ilike(name, "é%"))
+    loaded = Ash.load!(source, [descendants: query], tenant: "org1")
+
+    assert [%{id: "target"}] = loaded.descendants
   end
 
   test "traversal cannot reach an in-tenant node through another tenant", %{admin: admin} do

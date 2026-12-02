@@ -174,6 +174,11 @@ defmodule AshArcadic.Cast do
     orderable_storage?(storage_type(type, constraints))
   end
 
+  @doc false
+  @spec string_storage?(Ash.Type.t(), keyword()) :: boolean()
+  def string_storage?(type, constraints),
+    do: storage_type(type, constraints) in [:string, :ci_string]
+
   @doc """
   The Cypher temporal constructor a bound comparison param must be wrapped in for a temporal
   attribute, or `nil`. ArcadeDB auto-coerces stored ISO8601 datetime/time strings to its native

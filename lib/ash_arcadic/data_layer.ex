@@ -28,6 +28,7 @@ defmodule AshArcadic.DataLayer do
   alias AshArcadic.Errors.TransactionConflict
   alias AshArcadic.Errors.UnsupportedFilter
   alias AshArcadic.Errors.UpdateFailed
+  alias AshArcadic.Functions.{ILike, Like}
   alias AshArcadic.Query.Combination
   alias AshArcadic.Query.Expression
   alias AshArcadic.Query.Filter
@@ -229,6 +230,9 @@ defmodule AshArcadic.DataLayer do
   # === Capability matrix (read + write + query-building) ===
   # :transact is TRUE — the session-backed transaction callbacks land below.
   @impl true
+  def functions(_resource), do: [Like, ILike]
+
+  @impl true
   def can?(_, :read), do: true
   def can?(_, :create), do: true
   def can?(_, :update), do: true
@@ -304,6 +308,8 @@ defmodule AshArcadic.DataLayer do
   def can?(_, {:filter_expr, %Ash.Query.Function.Contains{}}), do: true
   def can?(_, {:filter_expr, %Ash.Query.Function.StringStartsWith{}}), do: true
   def can?(_, {:filter_expr, %Ash.Query.Function.StringEndsWith{}}), do: true
+  def can?(_, {:filter_expr, %Like{}}), do: true
+  def can?(_, {:filter_expr, %ILike{}}), do: true
   def can?(_, {:filter_expr, %Ash.Query.BooleanExpression{}}), do: true
   def can?(_, {:filter_expr, %Ash.Query.Not{}}), do: true
 

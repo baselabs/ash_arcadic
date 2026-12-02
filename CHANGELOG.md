@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Support Ash `like/2` and `ilike/2` filters and pushed expressions with bound SQL-style patterns.
+
 ### Fixed
 
 - Apply atomic expressions in single-record updates to the stored row and return the saved values.

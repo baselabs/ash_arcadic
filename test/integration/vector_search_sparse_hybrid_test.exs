@@ -10,6 +10,9 @@ defmodule AshArcadic.Integration.VectorSearchSparseHybridTest do
   the query) — so a scoped read returning only "a" is NON-VACUOUS. Mutation-proven at the tail.
   """
   use AshArcadic.Test.IntegrationCase
+
+  require Ash.Query
+
   alias AshArcadic.Test.VectorDoc
 
   @qv [1.0, 0.0, 0.0]
@@ -177,6 +180,19 @@ defmodule AshArcadic.Integration.VectorSearchSparseHybridTest do
     assert {:ok, scoped} = search(:bypass_fulltext_active, args, tenant: "a")
     assert Enum.sort(Enum.map(scoped, & &1.id)) == ["a1", "a2"]
     assert {:ok, []} = search(:bypass_fulltext_active, args, tenant: "empty")
+  end
+
+  test "pattern filters restrict candidate RIDs for vector and full-text search" do
+    for {action, args} <- [
+          {:sparse_search, %{query_tokens: @qt, query_weights: @qw, k: 5}},
+          {:fulltext_search, %{text_query: "graph", k: 5}}
+        ] do
+      assert {:ok, [%{id: "a1"}]} =
+               VectorDoc
+               |> Ash.Query.for_read(action, args)
+               |> Ash.Query.filter(ilike(name, "%1"))
+               |> Ash.read(tenant: "a", authorize?: false)
+    end
   end
 
   # === Hybrid ===

@@ -7,6 +7,7 @@ defmodule AshArcadic.Query.Expression do
   alias AshArcadic.Cast
   alias AshArcadic.DataLayer.Info
   alias AshArcadic.Errors.UnsupportedFilter
+  alias AshArcadic.Functions.{ILike, Like}
   alias AshArcadic.Identifier
   alias AshArcadic.Query
 
@@ -38,6 +39,9 @@ defmodule AshArcadic.Query.Expression do
     Ash.Query.Function.StringEndsWith => "ENDS WITH"
   }
 
+  @like_prefixes %{Like => "(?s)\\A", ILike => "(?siu)\\A"}
+  @regex_metacharacters ~c"\\.^$|?*+()[]{}"
+
   @spec translate(term(), Query.t()) :: {:ok, Query.t(), String.t()} | {:error, term()}
 
   # Aggregate Ref — computed, never a stored property. Reject value-free.
@@ -49,8 +53,8 @@ defmodule AshArcadic.Query.Expression do
   # would silently read the source node (fail-open). Relationship calcs are a non-goal; fail closed
   # value-free (field NAME only, never a value). Placed after the aggregate reject so an aggregate
   # rel-path Ref (author.post_count) is still caught by the clause above.
-  def translate(%Ash.Query.Ref{relationship_path: [_ | _], attribute: attr}, _query),
-    do: {:error, unsupported(:ref, ref_field_name(attr))}
+  def translate(%Ash.Query.Ref{relationship_path: [_ | _]} = ref, _query),
+    do: {:error, unsupported(:ref, ref_field_name(ref))}
 
   # Plain-attribute Ref → n.<field>, guarded (stored & not sensitive & range-comparable storage).
   # `relationship_path: []` — a LOCAL ref only; the rel-path clause above rejects the rest.
@@ -161,6 +165,18 @@ defmodule AshArcadic.Query.Expression do
     end
   end
 
+  def translate(%mod{arguments: [subject, pattern]}, query)
+      when is_map_key(@like_prefixes, mod) do
+    with true <- string_subject?(subject),
+         {:ok, regex} <- like_regex(pattern, Map.fetch!(@like_prefixes, mod)),
+         {:ok, query, subject_cypher} <- translate(subject, query) do
+      {query, param} = Query.add_param(query, regex)
+      {:ok, query, "(#{subject_cypher} =~ #{param})"}
+    else
+      _ -> {:error, unsupported(mod, ref_field_name(subject))}
+    end
+  end
+
   # A bare literal → bound $param (never interpolated).
   def translate(value, query) when not is_struct(value) do
     {q, ref} = Query.add_param(query, value)
@@ -176,6 +192,51 @@ defmodule AshArcadic.Query.Expression do
       {:ok, q2, "(#{lc} #{op} #{rc})"}
     end
   end
+
+  defp string_subject?(%Ash.Query.Ref{attribute: %Ash.Resource.Attribute{} = attr}),
+    do: Cast.string_storage?(attr.type, attr.constraints || [])
+
+  # Expression.translate/2 unwraps type casts. Check the underlying expression as well.
+  defp string_subject?(%Ash.Query.Function.Type{arguments: [inner | _]} = cast),
+    do: string_expression?(cast) and string_subject?(inner)
+
+  defp string_subject?(subject), do: string_expression?(subject)
+
+  defp string_expression?(subject) do
+    case Ash.Expr.determine_type(subject) do
+      {:ok, {type, constraints}} -> Cast.string_storage?(type, constraints || [])
+      :error -> false
+    end
+  end
+
+  defp like_regex(%Ash.CiString{string: text} = pattern, prefix) when is_binary(text) do
+    if String.valid?(text), do: like_regex(Ash.CiString.value(pattern), prefix), else: :error
+  end
+
+  defp like_regex(pattern, prefix) when is_binary(pattern),
+    do: like_tokens(pattern, [prefix])
+
+  defp like_regex(_, _), do: :error
+
+  # Parse escapes before wildcards, and quote each literal for Java Pattern. Decode UTF-8
+  # as we go so an unfinished escape or an invalid code point fails without binding a value.
+  defp like_tokens(<<>>, acc),
+    do: {:ok, IO.iodata_to_binary(Enum.reverse(["\\z" | acc]))}
+
+  defp like_tokens(<<"\\", char::utf8, rest::binary>>, acc),
+    do: like_tokens(rest, [literal_token(char) | acc])
+
+  defp like_tokens(<<"%", rest::binary>>, [".*" | _] = acc), do: like_tokens(rest, acc)
+  defp like_tokens(<<"%", rest::binary>>, acc), do: like_tokens(rest, [".*" | acc])
+  defp like_tokens(<<"_", rest::binary>>, acc), do: like_tokens(rest, ["." | acc])
+
+  defp like_tokens(<<char::utf8, rest::binary>>, acc) when char != ?\\,
+    do: like_tokens(rest, [literal_token(char) | acc])
+
+  defp like_tokens(_, _), do: :error
+
+  defp literal_token(char) when char in @regex_metacharacters, do: <<?\\, char::utf8>>
+  defp literal_token(char), do: <<char::utf8>>
 
   # Shared value-Ref guard: stored & not sensitive (Info.value_translatable_field?/2) AND
   # range-comparable storage (rejects :binary base64 + :decimal exact-string — Cypher value ops
@@ -193,10 +254,9 @@ defmodule AshArcadic.Query.Expression do
 
   defp unsupported(op, field), do: UnsupportedFilter.exception(operator: op, field: field)
 
-  # Field NAME only from a Ref's attribute (value-free): an attribute struct's name, a bare atom
-  # name, or nil for anything else (a Calculation/Aggregate carries no plain field name here).
-  defp ref_field_name(%Ash.Resource.Attribute{name: name}), do: name
-  defp ref_field_name(name) when is_atom(name), do: name
+  # Only reference metadata may appear in the error. Bare operands may contain caller values.
+  defp ref_field_name(%Ash.Query.Ref{attribute: %Ash.Resource.Attribute{name: name}}), do: name
+  defp ref_field_name(%Ash.Query.Ref{attribute: name}) when is_atom(name), do: name
   defp ref_field_name(_), do: nil
 
   defp shape(%mod{}), do: mod

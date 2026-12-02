@@ -19,9 +19,19 @@ Ash raises on some string-function calls over relationship paths. The
 covers related-field filters and authorization.
 
 `contains`, `string_starts_with`, and `string_ends_with` use case-sensitive
-ArcadeDB predicates, including on `:ci_string` attributes. Normalize input
-and a stored search field in the application for case-insensitive matching.
-`like` and `ilike` are unsupported.
+ArcadeDB predicates, including on `:ci_string` attributes.
+
+Use `like(field, pattern)` for case-sensitive matching and
+`ilike(field, pattern)` for Unicode case-insensitive matching over stored
+`:string` and `:ci_string` attributes. Pass a string literal or an
+interpolated string value. The pattern matches the whole value. `%` matches
+zero or more characters, and `_` matches one Unicode code point. Both can
+match a newline.
+
+A backslash quotes the next character. Use `\%`, `\_`, or `\\` in the
+pattern to match a literal percent sign, underscore, or backslash. A final
+unpaired backslash, a field used as the pattern, and sensitive or skipped
+fields are rejected.
 
 Temporal comparisons convert stored and parameter values to the native
 ArcadeDB temporal type. Compound expressions on the temporal side of the
@@ -79,8 +89,10 @@ and sorts. Use stored, non-sensitive attributes from the current resource.
 Supported expressions include arithmetic, concatenation, comparisons,
 `and`/`or`/`not`, `if`/`cond`, `is_nil`, `string_downcase`,
 `string_length`, `length`, `string_trim`, one-argument `round`, and
-the string-match functions above. Expressions over related attributes are
-rejected. Respect field policies when making a derived value filterable.
+the literal-text match functions above. Filters and sorts pushed to Cypher
+can also use `like` and `ilike` with literal patterns. Expressions over related
+attributes are rejected. Respect field policies when making a derived value
+filterable.
 
 Use the natural declared type for the expression. Loading casts the
 calculated value, while pushed filters and sorts evaluate the Cypher

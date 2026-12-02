@@ -8,6 +8,7 @@ defmodule AshArcadic.Query.Filter do
   alias AshArcadic.Cast
   alias AshArcadic.DataLayer.Info
   alias AshArcadic.Errors.UnsupportedFilter
+  alias AshArcadic.Functions.{ILike, Like}
   alias AshArcadic.Identifier
   alias AshArcadic.Query
   alias AshArcadic.Query.Expression
@@ -245,6 +246,10 @@ defmodule AshArcadic.Query.Filter do
        ) do
     string_op(query, attr, "ENDS WITH", value, Ash.Query.Function.StringEndsWith)
   end
+
+  defp do_translate(%mod{arguments: [%Ash.Query.Ref{}, _]} = expression, query)
+       when mod in [Like, ILike],
+       do: Expression.translate(expression, query)
 
   # A raw compound-left comparison (a + b > 5, first <> last == "x", a calc-expanded expression) →
   # translate both operands via Expression, emit (<left>) OP (<right>). Placed AFTER the plain-Ref
