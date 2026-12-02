@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Apply atomic expressions in single-record updates to the stored row and return the saved values.
+- Reject writes to the tenant discriminator during single-record updates.
+- Reject pending atomic SET changes on hard deletes before deleting any rows.
+
 ## [3.0.0] - 2026-12-01
 
 ### Changed

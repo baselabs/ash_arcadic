@@ -33,11 +33,26 @@ defmodule AshArcadic.Query.Write do
     end
   end
 
+  @doc false
+  @spec record_set(Ash.Resource.t(), Ash.Changeset.t()) ::
+          {:ok, String.t(), map()} | {:error, Exception.t()}
+  def record_set(resource, changeset) do
+    with {:ok, fragments, params} <- atomic_fragments(resource, changeset.atomics, %{}),
+         {:ok, static} <- static_changes(resource, changeset, discriminator(resource)) do
+      # One SET clause evaluates all RHSs against the pre-update row. Avoid writing a
+      # static value for a property assigned by an atomic expression in that clause.
+      atomic_properties =
+        Enum.map(changeset.atomics, fn {field, _} -> Info.property_name(resource, field) end)
+
+      set_clause = Enum.join(["n += $set" | fragments], ", ")
+      {:ok, set_clause, Map.put(params, "set", Map.drop(static, atomic_properties))}
+    end
+  end
+
   @doc """
   Atomic SET fragments (`["n.<f> = <cypher>", …]`) + params for a list of `{field, hydrated_expr}`
   atomics, `seed_params`-threaded. Value-free fail-closed on a discriminator target or a
-  sensitive/non-stored/un-mapped RHS. Shared by update_query (via build_set), atomic create, and
-  atomic upsert.
+  sensitive or non-stored target or an unsupported RHS. Shared by the write callbacks.
   """
   @spec atomic_fragments(Ash.Resource.t(), keyword(), map()) ::
           {:ok, [String.t()], map()} | {:error, Exception.t()}

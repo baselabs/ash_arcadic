@@ -255,9 +255,7 @@ defmodule AshArcadic.DataLayer do
   # DuplicatedKeyException/409 that never names WHICH row failed. No partial commit + no attribution
   # ⇒ partial success infeasible; false = Ash never expects the {:partial_success, …} return.
   def can?(_, :bulk_create_with_partial_success), do: false
-  # Slice 9: atomic SET surface. {:atomic, :update} lets Ash use the pure :atomic strategy for
-  # bulk update; {:atomic, :create}/{:atomic, :upsert} let an atomic_set on a create/upsert reach
-  # create/2/upsert/3 — which now FOLD changeset.create_atomics/atomics into the statement (V8).
+  # Ash passes atomic SET changes to both single-record and bulk write callbacks.
   def can?(_, {:atomic, :update}), do: true
   def can?(_, {:atomic, :create}), do: true
   def can?(_, {:atomic, :upsert}), do: true
@@ -2747,39 +2745,15 @@ defmodule AshArcadic.DataLayer do
   end
 
   defp do_update(resource, changeset) do
-    changed = changeset_to_properties(resource, changeset)
-
-    case encode_gate(resource, changed, UpdateFailed) do
-      {:error, _} = err -> err
-      :ok -> run_update(resource, changeset, changed)
-    end
-  end
-
-  defp run_update(resource, changeset, changed) do
-    case write_conn(resource, changeset) do
-      {:ok, conn} ->
-        label = validated_label(resource)
-        pk = pk_pairs(resource, changeset)
-        {where_clause, match_params} = pk_match_clause(resource, pk)
-        params0 = Map.put(match_params, "set", changed)
-
-        case changeset_where(changeset, where_clause, params0) do
-          {:ok, full_where, params} ->
-            # Gate the COMPLETE params map — the PK match values AND the changeset-filter
-            # literals (`$paramN`), not just the changed attributes gated in do_update.
-            # SYMMETRIC with update_many/emit_update_many and the destroy paths: a poisoned
-            # filter literal (Ash's :string cast accepts a non-UTF8 binary; a nested raw
-            # binary in a :map literal survives canonical encoding) fails closed here,
-            # value-free, instead of surfacing as the wire-level generic encode error.
-            emit_update(resource, conn, label, pk, full_where, params)
-
-          {:error, _} ->
-            {:error,
-             UpdateFailed.exception(
-               resource: resource,
-               reason: "unsupported scoping filter on update"
-             )}
-        end
+    with {:ok, set_clause, %{"set" => changed} = set_params} <-
+           Write.record_set(resource, changeset),
+         :ok <- encode_gate(resource, changed, UpdateFailed),
+         {:ok, conn} <- write_conn(resource, changeset) do
+      run_update(resource, changeset, conn, set_clause, set_params)
+    else
+      {:error, %UnsupportedFilter{}} ->
+        {:error,
+         UpdateFailed.exception(resource: resource, reason: "unsupported atomic/static change")}
 
       {:error, :tenant_required} ->
         tenant_required(resource)
@@ -2787,23 +2761,41 @@ defmodule AshArcadic.DataLayer do
       {:error, :transaction_begin_failed} ->
         transaction_begin_failure()
 
-      {:error, reason} ->
+      {:error, reason} when is_atom(reason) ->
+        {:error, UpdateFailed.exception(resource: resource, reason: conn_error_reason(reason))}
+
+      {:error, %{} = err} ->
+        {:error, err}
+    end
+  end
+
+  defp run_update(resource, changeset, conn, set_clause, set_params) do
+    pk = pk_pairs(resource, changeset)
+    {where_clause, match_params} = pk_match_clause(resource, pk)
+    seed = Map.merge(match_params, set_params)
+
+    case changeset_where(changeset, where_clause, seed) do
+      {:ok, full_where, params} ->
+        label = validated_label(resource)
+        cypher = "MATCH (n:#{label}) WHERE #{full_where} SET #{set_clause} RETURN n"
+        emit_update(resource, conn, cypher, pk, params)
+
+      {:error, _} ->
         {:error,
          UpdateFailed.exception(
            resource: resource,
-           reason: conn_error_reason(reason)
+           reason: "unsupported scoping filter on update"
          )}
     end
   end
 
-  # The gated update emit shared shape: encode-gate the full params, then MATCH/SET/RETURN.
-  defp emit_update(resource, conn, label, pk, full_where, params) do
+  # Gate all bound values, including the PK, changeset filter and atomic RHS literals.
+  defp emit_update(resource, conn, cypher, pk, params) do
     case encode_gate(resource, params, UpdateFailed) do
       {:error, _} = err ->
         err
 
       :ok ->
-        cypher = "MATCH (n:#{label}) WHERE #{full_where} SET n += $set RETURN n"
         decode_update_result(resource, redacted_filter(pk), write_command(conn, cypher, params))
     end
   end
@@ -2975,6 +2967,9 @@ defmodule AshArcadic.DataLayer do
   defp transaction_result_tag({:error, %TransactionConflict{}}), do: :error
   defp transaction_result_tag({:error, _}), do: :rollback
 
+  # Ash routes soft destroys through update. A hard delete cannot apply a SET change.
+  defp do_destroy(_resource, %{atomics: [_ | _]}), do: destroy_atomics_error()
+
   defp do_destroy(resource, changeset) do
     case write_conn(resource, changeset) do
       {:ok, conn} ->
@@ -3063,6 +3058,9 @@ defmodule AshArcadic.DataLayer do
     end)
   end
 
+  defp do_destroy_query(_query, %{atomics: [_ | _]}, _resource, _opts),
+    do: destroy_atomics_error()
+
   defp do_destroy_query(query, changeset, resource, opts) do
     cond do
       not bulk_write_scopeable?(query) ->
@@ -3088,6 +3086,14 @@ defmodule AshArcadic.DataLayer do
       true ->
         do_destroy_query_statement(query, changeset, resource, opts)
     end
+  end
+
+  defp destroy_atomics_error do
+    {:error,
+     QueryFailed.exception(
+       query: "ArcadeDB delete query",
+       reason: "atomic changes require an update"
+     )}
   end
 
   defp do_destroy_query_statement(query, changeset, resource, opts) do

@@ -37,6 +37,22 @@ defmodule AshArcadic.Query.WriteTest do
     refute set_clause =~ "$static"
   end
 
+  test "a record SET evaluates atomic properties together and keeps non-overlapping static changes" do
+    changeset = %Ash.Changeset{
+      attributes: %{age: 99, name: "Discarded", born: ~D[2026-12-01]},
+      atomics: [age: Ash.Expr.expr(age + 1), name: Ash.Expr.expr(name <> " revised")]
+    }
+
+    assert {:ok, clause, params} = Write.record_set(CrudPerson, changeset)
+    assert clause == "n += $set, n.age = (n.age + $param1), n.name = (n.name + $param2)"
+
+    assert params == %{
+             "param1" => 1,
+             "param2" => " revised",
+             "set" => %{"born" => "2026-12-01"}
+           }
+  end
+
   test "static attributes render as `n += $static` with the cast map bound" do
     cs = atomic_cs(CrudPerson, %{id: "p1"}, %{name: "New"}, [])
 
