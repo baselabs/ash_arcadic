@@ -55,7 +55,8 @@ jobs:
     runs-on: ubuntu-24.04
     # 2x (44 s whole suite on a restored cache, run 46079501373, + 206 s cold dependency build,
     # warmer run 44703667524); measure again on its first cold green run
-    timeout-minutes: 9 # 250 s, runs 46079501373 + 44703667524
+    # 2x (250 s, runs 46079501373 + 44703667524, + 220 s ArcadeDB image pull, run 46859177795)
+    timeout-minutes: 16 # 470 s with a slow image pull
     services:
       arcadedb:
         image: ${{ needs.prepare.outputs.image }}

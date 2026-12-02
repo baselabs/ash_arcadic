@@ -55,8 +55,8 @@ jobs:
     name: "suite (Elixir ${{ matrix.elixir }} / OTP ${{ matrix.otp }})"
     needs: toolchain
     runs-on: ubuntu-24.04
-    # 2x 2.5 min, run 44157784640
-    timeout-minutes: 5 # 149 s, run 44157784640
+    # 2x (149 s, run 44157784640, + 220 s ArcadeDB image pull, run 46859177795)
+    timeout-minutes: 13 # 369 s with a slow image pull
     strategy:
       fail-fast: false
       matrix:
@@ -138,8 +138,8 @@ jobs:
   notebooks:
     name: notebooks
     runs-on: ubuntu-24.04
-    # 2x 1.6 min, run 44163206937, raised to the 5 min floor
-    timeout-minutes: 5 # 107 s, run 44702654362
+    # 2x 301 s with a 220 s ArcadeDB image pull, run 46859177795
+    timeout-minutes: 10 # 301 s, run 46859177795
     env:
       PW: probe-test-pw
       ARCADEDB_IMAGE: ${{ inputs.image }}
