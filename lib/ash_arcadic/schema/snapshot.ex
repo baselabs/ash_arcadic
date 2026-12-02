@@ -141,6 +141,7 @@ defmodule AshArcadic.Schema.Snapshot do
     end
   end
 
+  @spec identity_error!(pos_integer(), String.t()) :: no_return()
   defp identity_error!(ordinal, reason) do
     Mix.raise("Identity ##{ordinal} #{reason}. Use skip_unique_indexes to manage it separately.")
   end

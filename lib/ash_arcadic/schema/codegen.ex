@@ -339,5 +339,6 @@ defmodule AshArcadic.Schema.Codegen do
     end
   end
 
+  @spec invalid_history!() :: no_return()
   defp invalid_history!, do: Mix.raise("Generated migration history is inconsistent.")
 end
