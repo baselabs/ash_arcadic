@@ -44,7 +44,6 @@ Configuration for the ArcadeDB data layer.
 | [`tenant_database`](#arcade-tenant_database){: #arcade-tenant_database } | `mfa` |  | MFA applied as `apply(m, f, [tenant \| a])` returning the ArcadeDB database name for a `:context` tenant. Defaults to encoding the tenant string. |
 
 
-
 ### arcade.custom_indexes
 Additional indexes managed by schema codegen.
 
@@ -87,6 +86,7 @@ Declares an additional ArcadeDB index on stored attributes.
 ### Introspection
 
 Target: `AshArcadic.CustomIndex`
+
 
 
 ### arcade.edge

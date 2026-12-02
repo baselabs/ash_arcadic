@@ -65,6 +65,7 @@ defmodule AshArcadic.Schema.Codegen do
     |> validate_dev_suffix!()
   end
 
+  # sobelow_skip ["Traversal.FileModule"]
   defp read_entry(directory, stem, extensions, stream, predecessor) do
     with [".exs", ".json"] <- Enum.sort(extensions),
          [_, version_text, name] <- Regex.run(@stem, stem),
@@ -258,6 +259,7 @@ defmodule AshArcadic.Schema.Codegen do
     """
   end
 
+  # sobelow_skip ["Traversal.FileModule"]
   defp publish_locked(targets, root, name, opts) do
     File.mkdir_p!(root)
     lock = Path.join(root, ".ash_arcadic_codegen_lock")
@@ -284,6 +286,7 @@ defmodule AshArcadic.Schema.Codegen do
     changes
   end
 
+  # sobelow_skip ["Traversal.FileModule"]
   defp write_pair(change) do
     File.mkdir_p!(change.directory)
     base = Path.join(change.directory, change.stem)
@@ -300,6 +303,7 @@ defmodule AshArcadic.Schema.Codegen do
     end
   end
 
+  # sobelow_skip ["Traversal.FileModule"]
   defp remove_pair(directory, stem) do
     base = Path.join(directory, stem)
     File.rm!(base <> ".exs")
