@@ -300,11 +300,10 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
   end
 
   defp insert_entry(series, sequence, tenant, action \\ :create) do
+    attrs = %{series: series, sequence: sequence, title: "entry #{sequence}"}
+
     SchemaHistory.Entry
-    |> Ash.Changeset.for_create(action, %{series: series, sequence: sequence},
-      domain: SchemaHistory.Domain,
-      tenant: tenant
-    )
+    |> Ash.Changeset.for_create(action, attrs, domain: SchemaHistory.Domain, tenant: tenant)
     |> Ash.create!()
   end
 

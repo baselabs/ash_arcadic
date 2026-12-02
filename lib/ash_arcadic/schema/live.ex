@@ -78,8 +78,8 @@ defmodule AshArcadic.Schema.Live do
       |> Enum.map_join(" AND ", &(quote_index_field(&1) <> " IS NOT NULL"))
 
     statement =
-      "SELECT 1 AS present FROM (SELECT #{count} AS matches FROM #{quote_identifier(label)} " <>
-        "WHERE #{present} GROUP BY #{columns}) WHERE matches > 1 LIMIT 1"
+      "SELECT 1 AS present FROM (SELECT #{count} AS key_count FROM #{quote_identifier(label)} " <>
+        "WHERE #{present} GROUP BY #{columns}) WHERE key_count > 1 LIMIT 1"
 
     case Arcadic.query(conn, statement, %{}, language: "sql") do
       {:ok, rows} -> {:ok, rows != []}
