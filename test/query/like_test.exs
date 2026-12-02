@@ -42,8 +42,11 @@ defmodule AshArcadic.Query.LikeTest do
     ash_query = Ash.Query.filter(Basic, ilike(name, "é%") == true)
     assert ash_query.valid?
 
-    assert {:ok, translated, "((n.name =~ $param2) = $param3)"} =
-             Filter.translate(ash_query.filter, query())
+    case_sql =
+      "(CASE WHEN n.name IS NULL THEN null WHEN (n.name =~ $param2) THEN true ELSE false END)"
+
+    assert {:ok, translated, sql} = Filter.translate(ash_query.filter, query())
+    assert sql == "(#{case_sql} = $param3)"
 
     assert translated.params == %{
              "param1" => "existing",
@@ -52,8 +55,10 @@ defmodule AshArcadic.Query.LikeTest do
            }
 
     expr = struct(Like, arguments: [ref(:name), ""])
-    assert {:ok, translated, "(n.name =~ $param2)"} = Expression.translate(expr, query())
+    assert {:ok, translated, ^case_sql} = Expression.translate(expr, query())
+
     assert translated.params["param2"] == "(?s)\\A\\z"
+    assert {:ok, _, "(n.name =~ $param2)"} = Expression.translate_predicate(expr, query())
   end
 
   test "invalid operands fail closed without carrying their values" do

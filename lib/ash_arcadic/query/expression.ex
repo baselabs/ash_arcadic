@@ -165,15 +165,18 @@ defmodule AshArcadic.Query.Expression do
     end
   end
 
-  def translate(%mod{arguments: [subject, pattern]}, query)
+  # ArcadeDB evaluates `=~` only as a condition (WHERE, CASE WHEN); in a value position such as
+  # SET it yields null. Value contexts therefore get a CASE that keeps three-valued logic: a null
+  # subject stays null. `translate_predicate/2` emits the bare condition for WHERE clauses.
+  def translate(%mod{arguments: [subject, _]} = expression, query)
       when is_map_key(@like_prefixes, mod) do
-    with true <- string_subject?(subject),
-         {:ok, regex} <- like_regex(pattern, Map.fetch!(@like_prefixes, mod)),
-         {:ok, query, subject_cypher} <- translate(subject, query) do
-      {query, param} = Query.add_param(query, regex)
-      {:ok, query, "(#{subject_cypher} =~ #{param})"}
-    else
-      _ -> {:error, unsupported(mod, ref_field_name(subject))}
+    case like_condition(expression, query) do
+      {:ok, query, subject_cypher, condition} ->
+        value = "(CASE WHEN #{subject_cypher} IS NULL THEN null WHEN #{condition}"
+        {:ok, query, value <> " THEN true ELSE false END)"}
+
+      _ ->
+        {:error, unsupported(mod, ref_field_name(subject))}
     end
   end
 
@@ -190,6 +193,26 @@ defmodule AshArcadic.Query.Expression do
     with {:ok, q1, lc} <- translate(l, query),
          {:ok, q2, rc} <- translate(r, q1) do
       {:ok, q2, "(#{lc} #{op} #{rc})"}
+    end
+  end
+
+  @doc false
+  @spec translate_predicate(struct(), Query.t()) ::
+          {:ok, Query.t(), String.t()} | {:error, term()}
+  def translate_predicate(%mod{arguments: [subject, _]} = expression, query)
+      when is_map_key(@like_prefixes, mod) do
+    case like_condition(expression, query) do
+      {:ok, query, _subject_cypher, condition} -> {:ok, query, condition}
+      _ -> {:error, unsupported(mod, ref_field_name(subject))}
+    end
+  end
+
+  defp like_condition(%mod{arguments: [subject, pattern]}, query) do
+    with true <- string_subject?(subject),
+         {:ok, regex} <- like_regex(pattern, Map.fetch!(@like_prefixes, mod)),
+         {:ok, query, subject_cypher} <- translate(subject, query) do
+      {query, param} = Query.add_param(query, regex)
+      {:ok, query, subject_cypher, "(#{subject_cypher} =~ #{param})"}
     end
   end
 

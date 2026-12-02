@@ -249,7 +249,7 @@ defmodule AshArcadic.Query.Filter do
 
   defp do_translate(%mod{arguments: [%Ash.Query.Ref{}, _]} = expression, query)
        when mod in [Like, ILike],
-       do: Expression.translate(expression, query)
+       do: Expression.translate_predicate(expression, query)
 
   # A raw compound-left comparison (a + b > 5, first <> last == "x", a calc-expanded expression) →
   # translate both operands via Expression, emit (<left>) OP (<right>). Placed AFTER the plain-Ref
