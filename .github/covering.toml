@@ -9,6 +9,7 @@
 setup = ["actions/checkout", "erlef/setup-beam"]
 
 gate = [
+  "python3 scripts/covering_parity.py check",
   '''
 mkdir -p _build/edit-gate
 scripts/toolchain.sh > _build/edit-gate/toolchain
@@ -81,17 +82,22 @@ elixir scripts/check_install_snippets_test.exs
 ]
 
 [[ci_only]]
-job = "edit"
+job = "gate/edit"
+step = "Install the workflow parser on hosted runners when needed"
+reason = "Installs an Ubuntu system package on a hosted runner if its system Python lacks PyYAML."
+
+[[ci_only]]
+job = "gate/edit"
 step = "Export the toolchain and image"
 reason = "Hands the checked toolchain and ArcadeDB image to later jobs as outputs; it checks nothing."
 
 [[ci_only]]
-job = "edit"
+job = "gate/edit"
 step = "Verify installed Elixir and Erlang/OTP"
 reason = "Compares the runner's installed Elixir and OTP with .tool-versions; a workstation uses its own install."
 
 [[ci_only]]
-job = "edit"
+job = "gate/edit"
 step = "Export the package declaration"
 reason = "Hands the Hex client version and the shipped notebook list to later jobs as outputs; it checks nothing."
 
