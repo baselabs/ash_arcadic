@@ -18,24 +18,21 @@ defmodule AshArcadic.Schema.Target do
   end
 
   @enforce_keys [:client, :database, :resources]
-  defstruct [:client, :database, :resources]
+  defstruct [:client, :database, :resources, unmanaged_resources: []]
 
-  @type tenant :: String.t() | integer() | struct()
+  def derive(resources, opts \\ []) do
+    targets =
+      resources
+      |> Enum.uniq()
+      |> Enum.filter(&(ResourceInfo.data_layer(&1) == DataLayer))
+      |> Enum.group_by(&key/1)
+      |> Enum.sort()
+      |> Enum.map(&build/1)
 
-  @type t :: %__MODULE__{
-          client: module(),
-          database: String.t() | :default | :context,
-          resources: [module()]
-        }
-
-  def derive(resources) do
-    resources
-    |> Enum.uniq()
-    |> Enum.filter(&(ResourceInfo.data_layer(&1) == DataLayer))
-    |> Enum.group_by(&key/1)
-    |> Enum.sort()
-    |> Enum.flat_map(&build/1)
+    if opts[:include_unmanaged], do: targets, else: managed(targets)
   end
+
+  def managed(targets), do: Enum.reject(targets, &(&1.resources == []))
 
   def key(resource) do
     database =
@@ -52,10 +49,14 @@ defmodule AshArcadic.Schema.Target do
       invalid!("Context resources on a schema client must share one tenant database rule.")
     end
 
-    case resources |> Enum.filter(&Info.migrate?/1) |> Enum.sort() do
-      [] -> []
-      managed -> [%__MODULE__{client: client, database: database, resources: managed}]
-    end
+    {managed, unmanaged} = resources |> Enum.sort() |> Enum.split_with(&Info.migrate?/1)
+
+    %__MODULE__{
+      client: client,
+      database: database,
+      resources: managed,
+      unmanaged_resources: unmanaged
+    }
   end
 
   def directory(target, root), do: Path.join(root, stream(target))
@@ -79,58 +80,98 @@ defmodule AshArcadic.Schema.Target do
   def resolve!(targets, additions \\ %{}) do
     resolved =
       targets
+      |> managed()
       |> Enum.with_index(1)
       |> Enum.flat_map(fn {target, number} ->
-        target
-        |> routes(Map.get(additions, target.client, []))
-        |> Enum.with_index(1)
-        |> Enum.map(fn {tenant, database} ->
-          resolve_route!(target, tenant, number, database)
-        end)
+        resolve_target!(target, number, Map.get(additions, target.client, []))
       end)
 
     ensure_distinct!(resolved)
     resolved
   end
 
-  defp routes(%__MODULE__{client: client, database: :context}, additional) do
-    Code.ensure_loaded?(client)
+  def include_unmanaged!([], _targets), do: []
 
-    inventory =
-      if function_exported?(client, :all_tenants, 0), do: client.all_tenants()
+  def include_unmanaged!(routes, targets) do
+    external =
+      targets
+      |> Enum.filter(&(&1.resources == []))
+      |> Enum.flat_map(&unmanaged_routes/1)
+
+    Enum.map(routes, &match_unmanaged(&1, external))
+  end
+
+  defp unmanaged_routes(target) do
+    Enum.map(routes(target, []), fn tenant ->
+      conn = physical_conn!(target, tenant)
+      {physical_keys(conn), target.unmanaged_resources}
+    end)
+  end
+
+  defp match_unmanaged(route, external) do
+    keys = physical_keys(route.conn)
+
+    resources =
+      for {external_keys, resources} <- external,
+          not MapSet.disjoint?(keys, external_keys),
+          resource <- resources,
+          do: resource
+
+    update_in(route.target.unmanaged_resources, &Enum.uniq(&1 ++ resources))
+  end
+
+  defp resolve_target!(target, number, additions) do
+    target
+    |> routes(additions)
+    |> Enum.with_index(1)
+    |> Enum.map(fn {tenant, database} -> resolve_route!(target, tenant, number, database) end)
+  end
+
+  defp routes(%__MODULE__{client: client, database: :context}, additional) do
+    unless Enum.all?(additional, &valid_tenant?/1) do
+      invalid!("Context schema operations require a valid tenant.")
+    end
+
+    inventory = tenant_inventory!(client)
 
     unless is_list(inventory) and Enum.all?(inventory, &valid_tenant?/1) do
       invalid!("A context schema client must return a valid all_tenants/0 inventory.")
     end
 
-    unless Enum.all?(additional, &valid_tenant?/1) do
-      invalid!("Context schema operations require a valid tenant.")
-    end
-
     Enum.uniq(inventory ++ additional)
+  end
+
+  defp routes(_target, _additional), do: [nil]
+
+  defp tenant_inventory!(client) do
+    Code.ensure_loaded?(client)
+    if function_exported?(client, :all_tenants, 0), do: client.all_tenants()
   rescue
+    error in Invalid -> reraise error, __STACKTRACE__
     _ -> invalid!("A context schema client must return a valid all_tenants/0 inventory.")
   catch
     _, _ -> invalid!("A context schema client must return a valid all_tenants/0 inventory.")
   end
 
-  defp routes(_target, _additional), do: [nil]
-
   defp valid_tenant?(tenant),
     do: is_integer(tenant) or (is_binary(tenant) and tenant != "") or is_struct(tenant)
 
   defp resolve_route!(target, tenant, number, database) do
-    conn = admin_conn(target.client, tenant)
-    database_name = database_name!(target, conn, tenant)
+    conn = physical_conn!(target, tenant)
 
     %{
       target: target,
       target_number: number,
       database_number: database,
-      conn: Conn.with_database(conn, database_name),
+      conn: conn,
       tenant: tenant,
       owned?: owned?(target.client)
     }
+  end
+
+  defp physical_conn!(target, tenant) do
+    conn = admin_conn(target.client, tenant)
+    Conn.with_database(conn, database_name!(target, conn, tenant))
   end
 
   defp ensure_distinct!(resolved) do
@@ -145,12 +186,9 @@ defmodule AshArcadic.Schema.Target do
     end)
   end
 
-  defp database_name!(%__MODULE__{database: :context, resources: [resource | _]}, _conn, tenant) do
-    if valid_tenant?(tenant) do
-      Multitenancy.database_name(resource, tenant)
-    else
-      invalid!("Context schema operations require a valid tenant.")
-    end
+  defp database_name!(%__MODULE__{database: :context} = target, _conn, tenant) do
+    [resource | _] = target.resources ++ target.unmanaged_resources
+    Multitenancy.database_name(resource, tenant)
   rescue
     _ -> invalid!("The schema client could not resolve a tenant database.")
   catch

@@ -13,13 +13,8 @@ defmodule AshArcadic.Schema.Live do
   @internal_types ~w(_arcadic_migrations _arcadic_migration_lock)
   @object_name ~r/\A[A-Za-z][A-Za-z0-9_]{0,127}(?:\.[A-Za-z][A-Za-z0-9_]{0,127}|\[(?:@out|@in|[A-Za-z][A-Za-z0-9_]{0,127})(?:,(?:@out|@in|[A-Za-z][A-Za-z0-9_]{0,127}))*\])?\z/
 
-  @type detail ::
-          {:missing | :unexpected | :changed, :type | :property | :index, String.t()}
-          | {:unobservable, :index, String.t()}
-          | {:cross_tenant_primary_keys, :type, String.t()}
-
-  def inspect_schema(conn, snapshot, resources) do
-    exclusions = Enum.flat_map(resources, &Info.external_objects/1)
+  def inspect_schema(conn, snapshot, target) do
+    exclusions = exclusions(target)
 
     with {:ok, types} <- Schema.types(conn),
          {:ok, indexes} <- Schema.indexes(conn),
@@ -32,6 +27,15 @@ defmodule AshArcadic.Schema.Live do
 
       {:ok, differences(expected, live) ++ mismatches, unobservable}
     end
+  end
+
+  defp exclusions(target) do
+    resources = target.resources ++ target.unmanaged_resources
+    objects = Enum.flat_map(resources, &Info.external_objects/1)
+
+    Enum.flat_map(target.unmanaged_resources, fn resource ->
+      [to_string(Info.label(resource)) | Enum.map(Info.edges(resource), &to_string(&1.label))]
+    end) ++ objects
   end
 
   def duplicates(conn, resources, snapshot) do

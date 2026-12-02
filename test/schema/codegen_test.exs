@@ -234,7 +234,8 @@ defmodule AshArcadic.Schema.CodegenTest do
   test "snapshot uses physical columns, omits excluded declarations and orders output", %{
     target: target
   } do
-    assert [%{resources: [Person]}] = Target.derive([Person, External])
+    assert [%{resources: [Person], unmanaged_resources: [External]}] =
+             Target.derive([Person, External])
 
     assert %{
              "SchemaPerson" => %{

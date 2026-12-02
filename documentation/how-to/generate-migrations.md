@@ -59,12 +59,14 @@ mix ash.rollback --to 0
 Implement `owned_databases?/0` and return `true` only for clients authorized to create and drop all
 their target databases. For other clients, provision the database before setup.
 `mix ash.tear_down` rolls back their managed schema to version zero and leaves the database in place.
-Generated reversals check each database's entire rollback range before running a reversal
-and refuse to drop a populated graph type.
+Teardown checks all selected databases before it changes any of them. It refuses to reverse
+a migration that would drop a populated graph type. It refuses to drop an owned database if
+the stream has a baseline floor or a resource with `migrate? false` routes to that database.
 
 The corresponding namespaced tasks are `ash_arcadic.generate_migrations`, `ash_arcadic.create`,
 `ash_arcadic.migrate`, `ash_arcadic.rollback`, and `ash_arcadic.drop`. Each accepts
-`--migrations-path` to select a different history directory.
+`--migrations-path` to select a different history directory. Pass `--target NUMBER` to create,
+migrate, roll back, or drop one numbered target. Generation covers every managed target.
 
 ### Context tenant databases
 
@@ -94,6 +96,13 @@ Provisioning checks the new tenant against the inventory and shared routes befor
 an owned database or migrates an existing one. Add the tenant to the inventory for subsequent
 fleet operations. Both functions return tagged results with per-database outcomes.
 
+When another process holds the migration lease, both release functions retry the affected
+database and read its migration history again after acquiring the lease. They retry for up to
+60 seconds per database by default. Set `config :ash_arcadic, migration_lock_wait_ms: 120_000`
+to change the wait in milliseconds, or set it to zero to fail immediately with
+`:migration_locked`. Concurrent provisioners can reuse an owned database once the server
+confirms it exists.
+
 ## Adopt and verify an existing schema
 
 Generate an initial migration before adopting a manually managed database. Run the baseline
@@ -117,7 +126,8 @@ reference, for example `--assert-setting 'Document[embedding]:similarity'`. Asse
 to every database selected by the command.
 
 Run `verify` explicitly to check current schema against the latest snapshot. The command
-reports missing, changed, and unexpected objects, plus settings it could not observe.
+reports missing, changed, and unexpected objects, plus settings it could not observe. It
+ignores labels declared by resources with `migrate? false` that share the database.
 Declare extra objects in a resource's `arcade` block to exclude them from drift reporting:
 
 ```elixir

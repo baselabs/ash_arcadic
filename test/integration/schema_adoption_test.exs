@@ -7,7 +7,8 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
 
   import ExUnit.CaptureIO
 
-  alias Arcadic.{MigrationSource, Migrator}
+  alias Arcadic.{MigrationSource, Migrator, Server}
+  alias Arcadic.Migrator.Ledger
   alias AshArcadic.DataLayer
   alias AshArcadic.Schema.{Codegen, Target}
   alias AshArcadic.Test.IntegrationClient
@@ -73,9 +74,52 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
     end
   end
 
-  test "adoption checks live schema and assertions under the lease and records its floor", %{
-    admin: conn
-  } do
+  defmodule OwnedClient do
+    @behaviour AshArcadic.Client
+
+    @impl true
+    defdelegate conn(), to: IntegrationClient
+
+    @impl true
+    def owned_databases?, do: true
+  end
+
+  defmodule OwnedArticle do
+    use Ash.Resource, domain: nil, data_layer: DataLayer
+
+    arcade do
+      client OwnedClient
+      label :AdoptedOwnedArticle
+    end
+
+    attributes do
+      uuid_primary_key :id
+    end
+  end
+
+  defmodule OwnedArticleWithNote do
+    use Ash.Resource, domain: nil, data_layer: DataLayer
+
+    arcade do
+      client OwnedClient
+      label :AdoptedOwnedArticle
+    end
+
+    attributes do
+      uuid_primary_key :id
+      attribute :note, :string
+    end
+  end
+
+  defmodule OwnedDomain do
+    use Ash.Domain, validate_config_inclusion?: false
+
+    resources do
+      resource OwnedArticle
+    end
+  end
+
+  test "adoption checks live schema and assertions under the lease", %{admin: conn} do
     [target] = Target.derive([Article])
 
     root =
@@ -89,12 +133,12 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
     migrations = seed_schema(conn, target, root)
     first = args ++ ["--version", "1"]
 
-    assert_mix_failure(fn -> Baseline.run(first) end)
+    assert_mix_failure(:unobservable_setting, fn -> Baseline.run(first) end)
     assert {:ok, [{1, :down}, {2, :down}]} = Migrator.status(conn, migrations, namespace)
 
     add_external_objects(conn)
     sql!(conn, "ALTER PROPERTY AdoptionArticle.title READONLY true")
-    assert_mix_failure(fn -> Baseline.run(first ++ settings) end)
+    assert_mix_failure(:schema_drift, fn -> Baseline.run(first ++ settings) end)
     assert {:ok, [{1, :down}, {2, :down}]} = Migrator.status(conn, migrations, namespace)
     sql!(conn, "ALTER PROPERTY AdoptionArticle.title READONLY false")
 
@@ -106,20 +150,54 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
     assert output =~ "cross-tenant duplicate primary keys on AdoptionArticle"
     refute output =~ id
     assert {:ok, [{1, :up}, {2, :down}]} = Migrator.status(conn, migrations, namespace)
-    assert_mix_failure(fn -> DataLayer.rollback(args ++ ["--to", "0"]) end)
 
-    assert_mix_failure(fn -> Verify.run(args) end)
+    assert_mix_failure(:schema_drift, fn -> Verify.run(args) end)
     sql!(conn, "DROP PROPERTY AdoptionArticle.note")
     sql!(conn, "CREATE PROPERTY AdoptionArticle.note LONG")
     assert :ok = Verify.run(args)
 
     second = args ++ ["--version", "2"] ++ settings
-    assert_mix_failure(fn -> Baseline.run(second) end)
+    assert_mix_failure(:migration_assertion_required, fn -> Baseline.run(second) end)
     assert {:ok, [{1, :up}, {2, :down}]} = Migrator.status(conn, migrations, namespace)
 
     assert :ok = Baseline.run(second ++ ["--assert-applied", "2"])
     assert {:ok, [{1, :up}, {2, :up}]} = Migrator.status(conn, migrations, namespace)
-    assert_mix_failure(fn -> DataLayer.rollback(args ++ ["--to", "1"]) end)
+  end
+
+  test "the floor protects an empty adopted type from reversal and owned database drop", %{
+    admin: conn
+  } do
+    [target] = Target.derive([OwnedArticle])
+    root = Path.join(System.tmp_dir!(), "ash_arcadic_floor_#{conn.database}")
+    on_exit(fn -> File.rm_rf!(root) end)
+
+    assert [%{}] = Codegen.generate([target], root, name: "adopt_empty")
+    assert [%{}] = Codegen.generate(Target.derive([OwnedArticleWithNote]), root, name: "add_note")
+    assert {:ok, [initial, add_note]} = MigrationSource.load(Target.directory(target, root))
+    assert :ok = initial.up(conn)
+
+    args = ["--domains", inspect(OwnedDomain), "--migrations-path", root]
+    namespace = "ash_arcadic_" <> Target.stream_id(target)
+    assert :ok = Baseline.run(args ++ ["--version", "1"])
+
+    assert {:ok, [%{version: 0, floor: 1}, %{version: 1, status: "done"}] = ledger} =
+             Ledger.read(conn, namespace)
+
+    assert_mix_failure(:rollback_floor, fn -> DataLayer.rollback(args ++ ["--to", "0"]) end)
+    assert {:ok, ^ledger} = Ledger.read(conn, namespace)
+    assert :ok = add_note.up(conn)
+    assert :ok = Baseline.run(args ++ ["--version", "2"])
+
+    assert {:ok, [%{version: 0, floor: 2}, %{version: 1}, %{version: 2}] = ledger} =
+             Ledger.read(conn, namespace)
+
+    assert_mix_failure(:rollback_floor, fn -> DataLayer.rollback(args ++ ["--to", "1"]) end)
+    assert {:ok, ^ledger} = Ledger.read(conn, namespace)
+    assert_mix_failure(:rollback_floor, fn -> DataLayer.tear_down(args) end)
+    assert {:ok, true} = Server.database_exists?(conn, conn.database)
+    assert {:ok, ^ledger} = Ledger.read(conn, namespace)
+    assert {:ok, []} =
+             Arcadic.query(conn, "SELECT FROM AdoptedOwnedArticle", %{}, language: "sql")
   end
 
   defp seed_schema(conn, target, root) do
@@ -154,5 +232,8 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
   defp sql!(conn, statement, params \\ %{}),
     do: assert({:ok, _} = Arcadic.command(conn, statement, params, language: "sql"))
 
-  defp assert_mix_failure(callback), do: assert_raise(Mix.Error, callback)
+  defp assert_mix_failure(code, callback) do
+    output = capture_io(:stderr, fn -> assert_raise(Mix.Error, callback) end)
+    assert output =~ "with code #{code}."
+  end
 end

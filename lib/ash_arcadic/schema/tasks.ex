@@ -30,7 +30,12 @@ defmodule AshArcadic.Schema.Tasks do
 
   def generate(argv) do
     {opts, positional} = options(argv)
-    targets = discover(opts)
+
+    if Keyword.has_key?(opts, :target) do
+      Mix.raise("--target is unavailable for schema generation.")
+    end
+
+    targets = discover(opts) |> Target.managed()
 
     if targets != [] do
       opts = Keyword.put(opts, :name, codegen_name(opts, positional))
@@ -48,7 +53,10 @@ defmodule AshArcadic.Schema.Tasks do
     {opts, _positional} = options(argv)
     targets = discover(opts)
     root = opts[:migrations_path] || @default_root
-    options = operation_options(operation, targets, opts)
+    managed = Target.managed(targets)
+    selection = select_target(managed, opts[:target])
+    selected = if opts[:target], do: [Enum.at(managed, opts[:target] - 1)], else: managed
+    options = operation_options(operation, selected, opts) ++ selection
 
     case Schema.run(operation, targets, root, options) do
       {:ok, outcomes} -> Enum.each(outcomes, &report/1)
@@ -97,7 +105,7 @@ defmodule AshArcadic.Schema.Tasks do
       args
       |> Helpers.domains!()
       |> Enum.flat_map(&DomainInfo.resources/1)
-      |> Target.derive()
+      |> Target.derive(include_unmanaged: true)
     else
       []
     end
@@ -137,16 +145,15 @@ defmodule AshArcadic.Schema.Tasks do
       version: version,
       assert_applied: Enum.map(Keyword.get_values(opts, :assert_applied), &asserted_version!/1),
       assert_setting: Keyword.get_values(opts, :assert_setting)
-    ] ++ select_target(targets, opts[:target])
+    ]
   end
 
-  defp operation_options(:verify, targets, opts), do: select_target(targets, opts[:target])
   defp operation_options(_operation, _targets, _opts), do: []
 
   defp select_target(_targets, nil), do: []
 
   defp select_target(targets, number) do
-    if number in 1..length(targets) do
+    if number > 0 and number <= length(targets) do
       [target: number]
     else
       Mix.raise("The schema target number is outside the configured target list.")

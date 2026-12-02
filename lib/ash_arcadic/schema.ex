@@ -12,9 +12,15 @@ defmodule AshArcadic.Schema do
   """
 
   alias Arcadic.{Error, MigrationSource, Migrator, Server, TransportError}
+  alias Arcadic.Migrator.{Lease, Ledger}
   alias Arcadic.Transport.HTTP
   alias Ash.Domain.Info, as: DomainInfo
   alias AshArcadic.Schema.{History, Live, Target}
+
+  @lock_wait_ms 60_000
+  @lock_retry_ms 100
+  @drop_lease_ms 60_000
+  @database_exists_exception "com.arcadedb.server.DatabaseAlreadyExistsException"
 
   @migration_failures [
     :authored_data_step_required,
@@ -32,6 +38,7 @@ defmodule AshArcadic.Schema do
 
   @typep setup_failure ::
            :application_unavailable
+           | :invalid_migration_lock_wait
            | :invalid_schema_target
            | :tenant_target_not_found
 
@@ -56,7 +63,26 @@ defmodule AshArcadic.Schema do
            | :schema_operation_failed
            | :schema_outcome_unknown
            | :schema_preflight_failed
+           | :unmanaged_schema_resources
            | :unobservable_setting
+
+  @typedoc "A context tenant value accepted by the client's database rule."
+  @type tenant :: String.t() | integer() | struct()
+
+  @typedoc "A context migration target."
+  @opaque context_target :: %{
+            __struct__: module(),
+            client: module(),
+            database: :context,
+            resources: [module(), ...],
+            unmanaged_resources: [module()]
+          }
+
+  @typedoc "A schema difference or warning."
+  @type detail ::
+          {:missing | :unexpected | :changed, :type | :property | :index, String.t()}
+          | {:unobservable, :index, String.t()}
+          | {:cross_tenant_primary_keys, :type, String.t()}
 
   @typedoc "An outcome indexed by its target and database positions in the fleet."
   @type outcome :: %{
@@ -65,7 +91,7 @@ defmodule AshArcadic.Schema do
           status: :ok | :failed | :unknown | :skipped,
           migrations: non_neg_integer(),
           code: operation_failure() | nil,
-          details: [Live.detail()]
+          details: [detail()]
         }
 
   @type result :: {:ok, [outcome()]} | {:error, setup_failure() | [outcome()]}
@@ -78,8 +104,9 @@ defmodule AshArcadic.Schema do
   """
   @spec migrate_all(atom()) :: result()
   def migrate_all(app) when is_atom(app) do
-    with {:ok, targets, root} <- release_targets(app) do
-      run(:migrate, targets, root, [])
+    with {:ok, targets, root} <- release_targets(app),
+         {:ok, wait} <- lock_wait() do
+      run(:migrate, targets, root, lock_wait_ms: wait)
     end
   rescue
     Target.Invalid -> {:error, :invalid_schema_target}
@@ -93,11 +120,12 @@ defmodule AshArcadic.Schema do
   inventory. The function checks the application's inventory and shared routes
   for collisions before creating or migrating the database.
   """
-  @spec provision_tenant(module() | Target.t() | {atom(), module()}, Target.tenant()) :: result()
+  @spec provision_tenant(module() | context_target() | {atom(), module()}, tenant()) :: result()
   def provision_tenant(target_or_client, tenant) do
     with {:ok, app, client} <- tenant_application(target_or_client),
          {:ok, targets, root} <- release_targets(app),
-         :ok <- ensure_tenant_target(targets, client) do
+         :ok <- ensure_tenant_target(targets, client),
+         {:ok, wait} <- lock_wait() do
       routes = Target.resolve!(targets, %{client => [tenant]})
 
       tenant_routes =
@@ -106,10 +134,17 @@ defmodule AshArcadic.Schema do
             route.tenant === tenant
         end)
 
-      execute(:create, tenant_routes, root, [])
+      execute(:create, tenant_routes, root, lock_wait_ms: wait)
     end
   rescue
     Target.Invalid -> {:error, :invalid_schema_target}
+  end
+
+  defp lock_wait do
+    case Application.get_env(:ash_arcadic, :migration_lock_wait_ms, @lock_wait_ms) do
+      wait when is_integer(wait) and wait >= 0 -> {:ok, wait}
+      _ -> {:error, :invalid_migration_lock_wait}
+    end
   end
 
   defp tenant_application(%Target{client: client, database: :context, resources: [resource | _]}),
@@ -160,8 +195,20 @@ defmodule AshArcadic.Schema do
     number = opts[:target]
     selected = if number, do: Enum.filter(routes, &(&1.target_number == number)), else: routes
 
+    selected = include_unmanaged(operation, selected, targets)
     execute(operation, selected, root, opts)
   end
+
+  defp include_unmanaged(:drop, routes, targets) do
+    if Enum.any?(routes, & &1.owned?),
+      do: Target.include_unmanaged!(routes, targets),
+      else: routes
+  end
+
+  defp include_unmanaged(operation, routes, targets) when operation in [:baseline, :verify],
+    do: Target.include_unmanaged!(routes, targets)
+
+  defp include_unmanaged(_operation, routes, _targets), do: routes
 
   defp execute(operation, routes, root, opts) do
     sources =
@@ -205,16 +252,89 @@ defmodule AshArcadic.Schema do
        when operation in [:create, :drop] and transport != HTTP,
        do: :admin_transport_required
 
+  defp preflight(:drop, %{owned?: true} = route, _source, _opts),
+    do: preflight_drop(fn -> preflight_owned_drop(route) end)
+
+  defp preflight(:drop, route, {:ok, _, modules}, _opts),
+    do: preflight_drop(fn -> preflight_reversal(route, modules) end)
+
   defp preflight(:baseline, _route, {:ok, entries, _}, opts) do
     unless Enum.any?(entries, &(&1.version == opts[:version])), do: :baseline_version_missing
   end
 
   defp preflight(_operation, _route, _source, _opts), do: nil
 
+  defp preflight_drop(check) do
+    case check.() do
+      :ok -> nil
+      {:error, reason} -> failure_code(reason)
+    end
+  rescue
+    _ -> :schema_preflight_failed
+  catch
+    _, _ -> :schema_preflight_failed
+  end
+
+  defp preflight_owned_drop(%{target: %{unmanaged_resources: [_ | _]}}),
+    do: {:error, :unmanaged_schema_resources}
+
+  defp preflight_owned_drop(%{conn: conn} = route) do
+    case Server.database_exists?(conn, conn.database) do
+      {:ok, true} -> check_drop_floor(route)
+      {:ok, false} -> :ok
+      {:error, _} = error -> error
+    end
+  end
+
+  # The Arcadic ledger reader checks the floor without creating or upgrading any schema.
+  defp check_drop_floor(route) do
+    with {:ok, rows} <- Ledger.read(route.conn, namespace_name(route)), do: zero_floor(rows)
+  end
+
+  defp zero_floor([%{version: 0, floor: floor} | _]) when floor > 0,
+    do: {:error, :rollback_floor}
+
+  defp zero_floor(_rows), do: :ok
+
+  defp preflight_reversal(route, modules) do
+    with {:ok, rows} <- Ledger.read(route.conn, namespace_name(route)),
+         :ok <- zero_floor(rows) do
+      by_version = Map.new(modules, &{&1.version(), &1})
+      rows |> Enum.reverse() |> preflight_reversals(route.conn, by_version)
+    end
+  end
+
+  defp preflight_reversals([], _conn, _modules), do: :ok
+
+  defp preflight_reversals([row | rows], conn, modules) do
+    with {:ok, mod} <- reversal_module(row, modules),
+         :ok <- preflight_down(mod, conn) do
+      preflight_reversals(rows, conn, modules)
+    end
+  end
+
+  defp reversal_module(row, modules) do
+    mod = Map.get(modules, row.version)
+
+    cond do
+      Ledger.started?(row) and not schema_only?(mod) -> {:error, :schema_outcome_unknown}
+      is_nil(mod) -> {:error, :schema_history_invalid}
+      true -> {:ok, mod}
+    end
+  end
+
+  defp schema_only?(mod),
+    do: function_exported?(mod, :schema_only?, 0) and mod.schema_only?() == true
+
+  defp preflight_down(mod, conn) do
+    if function_exported?(mod, :preflight_down, 1), do: mod.preflight_down(conn), else: :ok
+  end
+
   defp dispatch(route, operation, sources, opts, errors, ready?) do
     case {ready?, errors[{route.target_number, route.database_number}]} do
       {true, nil} -> run_route(operation, route, sources[route.target_number], opts)
       {false, nil} -> outcome(route, :skipped, :schema_preflight_failed, 0, [])
+      {false, :schema_outcome_unknown} -> outcome(route, :unknown, :schema_outcome_unknown, 0, [])
       {false, reason} -> outcome(route, :failed, reason, 0, [])
     end
   end
@@ -230,8 +350,10 @@ defmodule AshArcadic.Schema do
 
   defp perform(:migrate, _route, _entries, [], _opts), do: :ok
 
-  defp perform(:migrate, route, _entries, modules, _opts),
-    do: Migrator.migrate(route.conn, modules, namespace(route))
+  defp perform(:migrate, route, _entries, modules, opts) do
+    deadline = System.monotonic_time(:millisecond) + Keyword.get(opts, :lock_wait_ms, 0)
+    migrate(route, modules, deadline)
+  end
 
   defp perform(:rollback, route, _entries, modules, opts),
     do:
@@ -242,13 +364,13 @@ defmodule AshArcadic.Schema do
       )
 
   defp perform(:create, route, entries, modules, opts) do
-    with :ok <- database_lifecycle(route, :create) do
+    with :ok <- ensure_database(route) do
       perform(:migrate, route, entries, modules, opts)
     end
   end
 
   defp perform(:drop, %{owned?: true} = route, _entries, _modules, _opts),
-    do: database_lifecycle(route, :drop)
+    do: drop_database(route)
 
   defp perform(:drop, route, entries, modules, _opts),
     do: perform(:rollback, route, entries, modules, to: 0)
@@ -261,21 +383,86 @@ defmodule AshArcadic.Schema do
   defp perform(:verify, _route, [], _modules, _opts), do: :ok
 
   defp perform(:verify, route, entries, _modules, _opts) do
-    case Live.inspect_schema(route.conn, List.last(entries).schema, route.target.resources) do
+    case Live.inspect_schema(route.conn, List.last(entries).schema, route.target) do
       {:ok, [], settings} -> {:ok, 0, settings}
       {:ok, changes, settings} -> {:error, {:schema_drift, changes ++ settings}}
       {:error, _} -> {:error, :schema_operation_failed}
     end
   end
 
-  defp database_lifecycle(%{owned?: false}, :create), do: :ok
+  defp migrate(route, modules, deadline) do
+    case Migrator.migrate(route.conn, modules, namespace(route)) do
+      {:error, %Error{reason: :migration_locked}} = error ->
+        retry_migration(route, modules, deadline, error)
 
-  defp database_lifecycle(%{conn: conn}, operation) do
-    case {operation, Server.database_exists?(conn, conn.database)} do
-      {:create, {:ok, false}} -> Server.create_database(conn, conn.database)
-      {:drop, {:ok, true}} -> Server.drop_database(conn, conn.database)
-      {_, {:ok, _}} -> :ok
-      {_, {:error, _}} -> {:error, :schema_operation_failed}
+      result ->
+        result
+    end
+  end
+
+  defp retry_migration(route, modules, deadline, error) do
+    remaining = deadline - System.monotonic_time(:millisecond)
+
+    if remaining > 0 do
+      Process.sleep(min(remaining, @lock_retry_ms))
+      migrate(route, modules, deadline)
+    else
+      error
+    end
+  end
+
+  defp ensure_database(%{owned?: false}), do: :ok
+
+  defp ensure_database(%{conn: conn}) do
+    case Server.database_exists?(conn, conn.database) do
+      {:ok, false} -> create_database(conn)
+      {:ok, true} -> :ok
+      {:error, _} = error -> error
+    end
+  end
+
+  defp create_database(conn) do
+    case Server.create_database(conn, conn.database) do
+      {:error, %Error{exception: @database_exists_exception}} = error ->
+        if Server.database_exists?(conn, conn.database) == {:ok, true}, do: :ok, else: error
+
+      result ->
+        result
+    end
+  end
+
+  defp drop_database(%{conn: conn} = route) do
+    case Server.database_exists?(conn, conn.database) do
+      {:ok, true} -> drop_under_lease(route)
+      {:ok, false} -> :ok
+      {:error, _} = error -> error
+    end
+  end
+
+  defp drop_under_lease(%{conn: conn} = route) do
+    case Lease.start(conn, @drop_lease_ms) do
+      {:ok, lease} ->
+        try do
+          drop_with_fence(route, lease)
+        after
+          Lease.release(lease)
+        end
+
+      {:error, {:shutdown, error}} ->
+        {:error, error}
+
+      {:error, _} ->
+        {:error, :schema_operation_failed}
+    end
+  end
+
+  # Server commands use the admin connection. The lease covers the floor recheck and drop.
+  defp drop_with_fence(%{conn: conn} = route, lease) do
+    with {:ok, table, _fence} <- Lease.fence(lease),
+         guarded = %{conn | migration_lease: table},
+         :ok <- check_drop_floor(%{route | conn: guarded}),
+         :ok <- Lease.check(guarded) do
+      Server.drop_database(conn, conn.database)
     end
   end
 
@@ -286,7 +473,7 @@ defmodule AshArcadic.Schema do
       verify_baseline(
         conn,
         entry.schema,
-        route.target.resources,
+        route.target,
         opts[:assert_setting],
         warning_key
       )
@@ -319,10 +506,10 @@ defmodule AshArcadic.Schema do
     end
   end
 
-  defp verify_baseline(conn, snapshot, resources, asserted, warning_key) do
-    with {:ok, changes, settings} <- Live.inspect_schema(conn, snapshot, resources),
+  defp verify_baseline(conn, snapshot, target, asserted, warning_key) do
+    with {:ok, changes, settings} <- Live.inspect_schema(conn, snapshot, target),
          :ok <- check_baseline(changes, settings, asserted),
-         {:ok, warnings} <- Live.duplicates(conn, resources, snapshot) do
+         {:ok, warnings} <- Live.duplicates(conn, target.resources, snapshot) do
       send(self(), {warning_key, warnings})
       :ok
     end
@@ -361,9 +548,15 @@ defmodule AshArcadic.Schema do
     outcome(route, status, code, 0, [])
   end
 
+  defp failure_code(reason) when reason in @migration_failures, do: reason
+
   defp failure_code(reason)
-       when reason in (@migration_failures ++
-                         [:invalid_setting_assertion, :schema_outcome_unknown]),
+       when reason in [
+              :invalid_setting_assertion,
+              :schema_history_invalid,
+              :schema_outcome_unknown,
+              :unmanaged_schema_resources
+            ],
        do: reason
 
   defp failure_code({:unasserted_migration_versions, _}), do: :migration_assertion_required

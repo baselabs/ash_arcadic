@@ -13,16 +13,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Manage context tenant databases as a fleet, with collision checks before schema changes.
+- Provision tenants and apply migrations from an Elixir release.
+- Adopt existing databases with verified baselines and check for schema drift on demand.
+- Install a client scaffold and Ash setup aliases with Igniter.
+
 ## [3.2.0] - 2026-12-02
 
 ### Added
 
 - Generate deterministic ArcadeDB migrations and chained schema snapshots from Ash resources.
 - Apply and reverse shared-database migrations through Ash's generic Mix tasks.
-- Manage context tenant databases as a fleet, with collision checks before schema changes.
-- Provision tenants and apply migrations from an Elixir release.
-- Adopt existing databases with verified baselines and check for schema drift on demand.
-- Install a client scaffold and Ash setup aliases with Igniter.
 
 ### Changed
 
