@@ -224,6 +224,12 @@ defmodule AshArcadic.DataLayer do
         default: [],
         doc: "Identity names whose unique indexes are managed outside codegen."
       ],
+      external_objects: [
+        type: {:list, :string},
+        default: [],
+        doc:
+          "Unmanaged type names, qualified property names, or index names ignored by schema verification."
+      ],
       tenant_database: [
         type: :mfa,
         doc:

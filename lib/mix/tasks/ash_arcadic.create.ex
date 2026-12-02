@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 defmodule Mix.Tasks.AshArcadic.Create do
-  @shortdoc "Set up shared ArcadeDB databases and apply their migrations."
+  @shortdoc "Set up ArcadeDB database targets and apply their migrations."
   @moduledoc @shortdoc
 
   use Mix.Task

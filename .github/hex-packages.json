@@ -89,7 +89,10 @@
       "lib/ash_arcadic/replicant/verifiers/validate_primary_key_not_skipped.ex",
       "lib/ash_arcadic/replicant/verifiers/validate_single_db_tenancy.ex",
       "lib/ash_arcadic/replicant/verifiers/validate_write_actions_authorized.ex",
+      "lib/ash_arcadic/schema.ex",
       "lib/ash_arcadic/schema/codegen.ex",
+      "lib/ash_arcadic/schema/history.ex",
+      "lib/ash_arcadic/schema/live.ex",
       "lib/ash_arcadic/schema/migration.ex",
       "lib/ash_arcadic/schema/plan.ex",
       "lib/ash_arcadic/schema/snapshot.ex",
@@ -101,11 +104,14 @@
       "lib/ash_arcadic/transaction.ex",
       "lib/ash_arcadic/traversal_aggregate.ex",
       "lib/ash_arcadic/vector_index.ex",
+      "lib/mix/tasks/ash_arcadic.baseline.ex",
       "lib/mix/tasks/ash_arcadic.create.ex",
       "lib/mix/tasks/ash_arcadic.drop.ex",
       "lib/mix/tasks/ash_arcadic.generate_migrations.ex",
+      "lib/mix/tasks/ash_arcadic.install.ex",
       "lib/mix/tasks/ash_arcadic.migrate.ex",
       "lib/mix/tasks/ash_arcadic.rollback.ex",
+      "lib/mix/tasks/ash_arcadic.verify.ex",
       "mix.exs",
       "usage-rules.md"
     ],
@@ -126,6 +132,12 @@
         "app": "db_connection",
         "optional": true,
         "requirement": ">= 2.10.3 and < 3.0.0-0",
+        "repository": "hexpm"
+      },
+      "igniter": {
+        "app": "igniter",
+        "optional": true,
+        "requirement": "~> 0.8",
         "repository": "hexpm"
       },
       "jason": {

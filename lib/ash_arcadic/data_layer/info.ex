@@ -50,6 +50,11 @@ defmodule AshArcadic.DataLayer.Info do
   @spec custom_indexes(dsl_or_resource()) :: [AshArcadic.CustomIndex.t()]
   def custom_indexes(resource), do: Extension.get_entities(resource, [:arcade, :custom_indexes])
 
+  @doc "Names of live schema objects managed outside AshArcadic."
+  @spec external_objects(dsl_or_resource()) :: [String.t()]
+  def external_objects(resource),
+    do: Extension.get_opt(resource, [:arcade], :external_objects, [], true)
+
   @spec edges(dsl_or_resource()) :: [AshArcadic.Edge.t()]
   def edges(resource) do
     resource

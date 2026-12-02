@@ -24,7 +24,9 @@ graph and use Ash actions to read and write them.
 
 ## Installation
 
-Add this dependency to your Ash application and run `mix deps.get`.
+In a project with Igniter, run `mix igniter.install ash_arcadic` to create a client
+and configure Ash setup aliases. For manual installation, add the dependency and
+run `mix deps.get`.
 
 ```elixir
 {:ash_arcadic, "~> 3.2"}

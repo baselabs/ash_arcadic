@@ -41,6 +41,7 @@ Configuration for the ArcadeDB data layer.
 | [`sensitive`](#arcade-sensitive){: #arcade-sensitive } | `list(atom)` | `[]` | Sensitive attributes must use binary storage or appear in `skip`. The application encrypts stored values. |
 | [`migrate?`](#arcade-migrate?){: #arcade-migrate? } | `boolean` | `true` | Include this resource in schema generation and migration target discovery. |
 | [`skip_unique_indexes`](#arcade-skip_unique_indexes){: #arcade-skip_unique_indexes } | `list(atom)` | `[]` | Identity names whose unique indexes are managed outside codegen. |
+| [`external_objects`](#arcade-external_objects){: #arcade-external_objects } | `list(String.t)` | `[]` | Unmanaged type names, qualified property names, or index names ignored by schema verification. |
 | [`tenant_database`](#arcade-tenant_database){: #arcade-tenant_database } | `mfa` |  | MFA applied as `apply(m, f, [tenant \| a])` returning the ArcadeDB database name for a `:context` tenant. Defaults to encoding the tenant string. |
 
 

@@ -157,10 +157,10 @@ defmodule AshArcadic.Integration.SchemaMigrationsTest do
     [default] = Target.derive([Person])
     explicit = %{default | database: admin.database}
 
-    assert_raise Mix.Error,
+    assert_raise Target.Invalid,
                  "Multiple schema targets resolve to the same physical database.",
                  fn ->
-                   Target.resolve_shared!([default, explicit])
+                   Target.resolve!([default, explicit])
                  end
   end
 

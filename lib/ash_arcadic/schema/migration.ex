@@ -8,7 +8,7 @@ defmodule AshArcadic.Schema.Migration do
   connection supplied by the migrator so its lease guards every database statement.
   """
 
-  alias Arcadic.Schema
+  alias Arcadic.{Error, Schema, TransportError}
   alias AshArcadic.Identifier
 
   @doc "Preflight all operations before changing schema."
@@ -302,6 +302,15 @@ defmodule AshArcadic.Schema.Migration do
               :schema_index_mismatch
             ],
        do: {:error, reason}
+
+  defp redact({:error, %TransportError{}}), do: {:error, :schema_outcome_unknown}
+
+  defp redact({:error, %Error{reason: reason}})
+       when reason in [:migration_lease_lost, :timeout, :unexpected_response],
+       do: {:error, :schema_outcome_unknown}
+
+  defp redact({:error, %Error{http_status: status}}) when status in 500..599,
+    do: {:error, :schema_outcome_unknown}
 
   defp redact({:error, _}), do: {:error, :schema_command_failed}
   defp redact(:ok), do: :ok

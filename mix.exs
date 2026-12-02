@@ -64,6 +64,8 @@ defmodule AshArcadic.MixProject do
       # or later, which closes EEF-CVE-2026-133555 (code execution via the :log option of
       # forged DBConnection.Stream structs). Optional, so it binds only where it is present.
       {:db_connection, ">= 2.10.3 and < 3.0.0-0", optional: true},
+      # Enables the installer in hosts that use Igniter and generates DSL docs here.
+      {:igniter, "~> 0.8", optional: true, runtime: false},
       {:jason, "~> 1.4"},
       {:telemetry, "~> 1.0"},
       # SAT solver required by Ash.Policy.Authorizer (Ash lists it as an optional dep;
@@ -77,10 +79,7 @@ defmodule AshArcadic.MixProject do
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:sobelow, ">= 0.0.0", only: [:dev, :test], runtime: false},
-      {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false},
-      # Build-time only: powers `mix spark.cheat_sheets` (DSL doc generation). Optional dep of
-      # spark; never a runtime dep of the published library.
-      {:igniter, "~> 0.8", only: [:dev, :test], runtime: false}
+      {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false}
     ]
   end
 
@@ -136,7 +135,8 @@ defmodule AshArcadic.MixProject do
           AshArcadic.Changes.DestroyEdge,
           AshArcadic.ManualRelationships.Traverse,
           AshArcadic.Preparations.VectorSearch,
-          AshArcadic.StoredValueBackfill
+          AshArcadic.StoredValueBackfill,
+          AshArcadic.Schema
         ],
         Replication: [
           AshArcadic.Replicant,

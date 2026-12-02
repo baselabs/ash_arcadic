@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 defmodule Mix.Tasks.AshArcadic.Drop do
-  @shortdoc "Tear down the managed schema in shared ArcadeDB databases."
+  @shortdoc "Tear down the managed schema in ArcadeDB database targets."
   @moduledoc @shortdoc
 
   use Mix.Task

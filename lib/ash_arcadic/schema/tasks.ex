@@ -5,9 +5,9 @@
 defmodule AshArcadic.Schema.Tasks do
   @moduledoc false
 
-  alias Arcadic.{MigrationSource, Migrator, Server}
   alias Ash.Domain.Info, as: DomainInfo
   alias Ash.Mix.Tasks.Helpers
+  alias AshArcadic.Schema
   alias AshArcadic.Schema.{Codegen, Target}
 
   @default_root "priv/arcadic_migrations"
@@ -20,21 +20,13 @@ defmodule AshArcadic.Schema.Tasks do
     dev: :boolean,
     allow_data_change: :boolean,
     to: :integer,
-    steps: :integer
+    steps: :integer,
+    target: :integer,
+    version: :integer,
+    assert_setting: :keep,
+    assert_applied: :keep
   ]
   @max_version 9_223_372_036_854_775_807
-  @structural_failures [
-    :authored_data_step_required,
-    :duplicate_index_keys,
-    :migration_locked,
-    :populated_property,
-    :populated_type,
-    :required_property_has_nulls,
-    :schema_command_failed,
-    :schema_index_mismatch,
-    :schema_property_mismatch,
-    :schema_type_mismatch
-  ]
 
   def generate(argv) do
     {opts, positional} = options(argv)
@@ -48,6 +40,8 @@ defmodule AshArcadic.Schema.Tasks do
     end
 
     :ok
+  rescue
+    error in Target.Invalid -> Mix.raise(Exception.message(error))
   end
 
   def run(operation, argv) do
@@ -56,12 +50,12 @@ defmodule AshArcadic.Schema.Tasks do
     root = opts[:migrations_path] || @default_root
     options = operation_options(operation, targets, opts)
 
-    targets
-    |> Target.resolve_shared!()
-    |> Enum.map(&load_source!(&1, root))
-    |> Enum.with_index(1)
-    |> Enum.map(&run_target(operation, &1, options))
-    |> check_results!()
+    case Schema.run(operation, targets, root, options) do
+      {:ok, outcomes} -> Enum.each(outcomes, &report/1)
+      {:error, outcomes} -> fail_run!(outcomes)
+    end
+  rescue
+    error in Target.Invalid -> Mix.raise(Exception.message(error))
   end
 
   # Ash forwards flags for every installed extension and appends a nil --name.
@@ -115,101 +109,84 @@ defmodule AshArcadic.Schema.Tasks do
     Enum.any?(projects, &(Application.get_env(&1, :ash_domains, []) != []))
   end
 
-  defp operation_options(:rollback, targets, opts) when targets != [] do
-    case {opts[:to], opts[:steps], length(targets)} do
+  defp operation_options(_, [], _opts), do: []
+
+  defp operation_options(:rollback, targets, opts) do
+    single? = match?([%Target{database: database}] when database != :context, targets)
+
+    case {opts[:to], opts[:steps], single?} do
       {version, nil, _} when version in 0..@max_version -> [to: version]
-      {nil, nil, 1} -> [steps: 1]
-      {nil, steps, 1} when steps in 1..@max_version -> [steps: steps]
-      _ -> Mix.raise("Use --to VERSION to roll back multiple schema targets.")
+      {nil, nil, true} -> [steps: 1]
+      {nil, steps, true} when steps in 1..@max_version -> [steps: steps]
+      _ -> Mix.raise("Use --to VERSION to roll back a schema fleet.")
     end
   end
 
+  defp operation_options(:baseline, targets, opts) do
+    version = opts[:version]
+
+    unless version in 1..@max_version do
+      Mix.raise("Supply a positive --version to baseline an ArcadeDB schema.")
+    end
+
+    if length(targets) > 1 and is_nil(opts[:target]) do
+      Mix.raise("Supply --target NUMBER to baseline one schema target.")
+    end
+
+    [
+      version: version,
+      assert_applied: Enum.map(Keyword.get_values(opts, :assert_applied), &asserted_version!/1),
+      assert_setting: Keyword.get_values(opts, :assert_setting)
+    ] ++ select_target(targets, opts[:target])
+  end
+
+  defp operation_options(:verify, targets, opts), do: select_target(targets, opts[:target])
   defp operation_options(_operation, _targets, _opts), do: []
 
-  defp load_source!(target, root) do
-    case Codegen.history(target.target, root) do
-      [] -> Map.put(target, :modules, [])
-      _ -> load_modules!(target, root)
+  defp select_target(_targets, nil), do: []
+
+  defp select_target(targets, number) do
+    if number in 1..length(targets) do
+      [target: number]
+    else
+      Mix.raise("The schema target number is outside the configured target list.")
     end
   end
 
-  defp load_modules!(target, root) do
-    directory = Target.directory(target.target, root)
-
-    case MigrationSource.load(directory) do
-      {:ok, modules} -> Map.put(target, :modules, modules)
-      {:error, _} -> Mix.raise("Could not load generated ArcadeDB migrations.")
-    end
-  rescue
-    _ -> Mix.raise("Could not load generated ArcadeDB migrations.")
-  end
-
-  defp run_target(operation, {target, number}, options) do
-    result = perform(operation, target, options)
-    report(result, number)
-  rescue
-    _ -> report({:error, :schema_operation_failed}, number)
-  end
-
-  defp perform(:migrate, %{modules: []}, _opts), do: :ok
-
-  defp perform(:migrate, target, _opts),
-    do: Migrator.migrate(target.conn, target.modules, namespace(target))
-
-  defp perform(:rollback, target, opts),
-    do: Migrator.rollback(target.conn, target.modules, opts ++ namespace(target))
-
-  defp perform(:create, target, opts) do
-    with :ok <- create_database(target) do
-      perform(:migrate, target, opts)
+  defp asserted_version!(text) do
+    case Integer.parse(text) do
+      {version, ""} when version in 1..@max_version -> version
+      _ -> Mix.raise("Each --assert-applied must name a positive migration version.")
     end
   end
 
-  defp perform(:drop, %{owned?: true, conn: conn}, _opts) do
-    case Server.database_exists?(conn, conn.database) do
-      {:ok, true} -> Server.drop_database(conn, conn.database)
-      {:ok, false} -> :ok
-      {:error, _} = error -> error
+  defp report(outcome) do
+    prefix = "Schema target ##{outcome.target}, database ##{outcome.database}"
+
+    if outcome.status == :ok do
+      Mix.shell().info("#{prefix} completed (#{outcome.migrations} migrations).")
+    else
+      Mix.shell().error("#{prefix} #{outcome.status} with code #{outcome.code}.")
     end
+
+    Enum.each(outcome.details, &report_detail(prefix, &1))
   end
 
-  defp perform(:drop, target, _opts), do: perform(:rollback, target, to: 0)
-
-  defp create_database(%{owned?: false}), do: :ok
-
-  defp create_database(%{conn: conn}) do
-    case Server.database_exists?(conn, conn.database) do
-      {:ok, true} -> :ok
-      {:ok, false} -> Server.create_database(conn, conn.database)
-      {:error, _} = error -> error
-    end
+  defp report_detail(prefix, {:cross_tenant_primary_keys, :type, name}) do
+    Mix.shell().info("#{prefix} warning: cross-tenant duplicate primary keys on #{name}.")
   end
 
-  defp namespace(target), do: [namespace: "ash_arcadic_" <> Target.stream_id(target.target)]
-
-  defp report({:ok, count}, number) do
-    Mix.shell().info("Schema target ##{number} completed #{count} migrations.")
-    :ok
+  defp report_detail(prefix, {:unobservable, :index, reference}) do
+    Mix.shell().info("#{prefix} warning: index setting #{reference} is unobservable.")
   end
 
-  defp report(:ok, number) do
-    Mix.shell().info("Schema target ##{number} complete.")
-    :ok
-  end
+  defp report_detail(prefix, {change, kind, name}),
+    do: Mix.shell().error("#{prefix} #{change} #{kind} #{name}.")
 
-  defp report({:error, reason}, number) when reason in @structural_failures do
-    Mix.shell().error("Schema target ##{number} failed with code #{reason}.")
-    :error
-  end
-
-  defp report({:error, _}, number) do
-    Mix.shell().error("Schema operation failed for target ##{number}.")
-    :error
-  end
-
-  defp check_results!(results) do
-    if :error in results, do: Mix.raise("An ArcadeDB schema operation did not complete.")
-    :ok
+  @spec fail_run!([Schema.outcome()]) :: no_return()
+  defp fail_run!(outcomes) do
+    Enum.each(outcomes, &report/1)
+    Mix.raise("An ArcadeDB schema operation did not complete.")
   end
 
   defp show_generation(changes, true) do

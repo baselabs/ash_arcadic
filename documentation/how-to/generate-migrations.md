@@ -6,9 +6,10 @@ SPDX-License-Identifier: MIT
 
 # Generate and run ArcadeDB migrations
 
-Use Ash's Mix tasks to generate and apply schema for resources in shared ArcadeDB databases.
-A migration stream groups resources by their client and declared database. A resource without a
-`database` uses the database returned by its client's admin connection.
+Use Ash's Mix tasks to generate, apply, adopt, and verify the ArcadeDB schema declared
+by your resources. A stream groups shared resources by client and database. A resource
+without a `database` uses the database returned by its client's admin connection. All
+`:context` resources on a client share one tenant stream and one `tenant_database` rule.
 
 ## Generate and review a migration
 
@@ -45,8 +46,9 @@ needs a different name and field list so the new index can be created before the
 
 By default, tasks use `conn/1` with `%{tenant: nil, context: %{schema_admin: true}}`, or `conn/0` for
 a fixed connection. Implement `admin_conns/1` when the normal route uses Bolt or needs a separate
-SQL admin connection. Use HTTP or gRPC. Configure clients that share a server with the same admin
-endpoint so duplicate database targets can be detected.
+SQL admin connection. Use HTTP or gRPC for schema SQL and HTTP for creating or dropping a
+database. Configure routes to the same server with a common admin endpoint so the tasks can
+identify duplicate physical databases. Each run resolves its entire inventory before executing DDL.
 
 ```sh
 mix ash.setup
@@ -57,9 +59,71 @@ mix ash.rollback --to 0
 Implement `owned_databases?/0` and return `true` only for clients authorized to create and drop all
 their target databases. For other clients, provision the database before setup.
 `mix ash.tear_down` rolls back their managed schema to version zero and leaves the database in place.
-Generated reversals refuse to drop a populated graph type. Keep a separately provisioned database
-for existing graphs until their migration history can be adopted explicitly.
+Generated reversals check each database's entire rollback range before running a reversal
+and refuse to drop a populated graph type.
 
 The corresponding namespaced tasks are `ash_arcadic.generate_migrations`, `ash_arcadic.create`,
 `ash_arcadic.migrate`, `ash_arcadic.rollback`, and `ash_arcadic.drop`. Each accepts
 `--migrations-path` to select a different history directory.
+
+### Context tenant databases
+
+Implement `all_tenants/0` on each client serving context resources. Return the complete tenant
+inventory as a list of strings, integers, or tenant structs. Each route uses
+`%{tenant: tenant, context: %{schema_admin: true}}` with `conn/1` or `admin_conns/1` and resolves
+the database through the same rule as Ash actions. Tenant database names must be distinct on
+the same server and must differ from any shared database the fleet manages there.
+
+Specify `ash.rollback --to VERSION` for a tenant fleet or multiple targets. The tasks report the
+target and each database by position and exit unsuccessfully if any operation fails or has an
+unknown outcome. Position follows sorted client and database targets, then inventory order
+within each context target.
+
+### Releases and new tenants
+
+Ship the migration directory in the application's `priv`. Load the application configuration
+and make its client dependencies available, then apply pending migrations from a release:
+
+```elixir
+AshArcadic.Schema.migrate_all(:my_app)
+AshArcadic.Schema.provision_tenant({:my_app, MyApp.GraphClient}, "new_tenant")
+```
+
+Pass the client module alone when it belongs to the application that owns the history.
+Provisioning checks the new tenant against the inventory and shared routes before it creates
+an owned database or migrates an existing one. Add the tenant to the inventory for subsequent
+fleet operations. Both functions return tagged results with per-database outcomes.
+
+## Adopt and verify an existing schema
+
+Generate an initial migration before adopting a manually managed database. Run the baseline
+against the matching snapshot version as a client with permission to inspect the whole schema:
+
+```sh
+mix ash_arcadic.baseline --target 1 --version 1
+mix ash_arcadic.verify --target 1
+```
+
+The baseline checks types, properties, and logical indexes under the migration lease. It
+records the adopted versions and sets a rollback floor at the supplied version. For a fleet,
+`--target` selects the stream and adoption checks every database in it. A single target can omit
+the flag. A warning identifies types with cross-tenant duplicate primary keys without
+printing any key or tenant values.
+
+Confirm authored data steps independently, then pass `--assert-applied VERSION` for each
+authored version in the adopted range. For settings ArcadeDB does not expose, inspect the
+deployed index configuration and pass `--assert-setting 'INDEX_NAME:SETTING'` for each reported
+reference, for example `--assert-setting 'Document[embedding]:similarity'`. Assertions apply
+to every database selected by the command.
+
+Run `verify` explicitly to check current schema against the latest snapshot. The command
+reports missing, changed, and unexpected objects, plus settings it could not observe.
+Declare extra objects in a resource's `arcade` block to exclude them from drift reporting:
+
+```elixir
+external_objects ["AuditEntry", "Document.source_tag", "Document[source_tag]"]
+```
+
+A type exclusion covers its properties and indexes. Each property exclusion uses
+`Type.property`, while an index uses its logical name as listed by ArcadeDB. Snapshot objects
+are always checked.

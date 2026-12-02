@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 defmodule Mix.Tasks.AshArcadic.Migrate do
-  @shortdoc "Apply pending migrations to shared ArcadeDB databases."
+  @shortdoc "Apply pending migrations to ArcadeDB database targets."
   @moduledoc @shortdoc
 
   use Mix.Task

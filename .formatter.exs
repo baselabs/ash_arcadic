@@ -16,6 +16,7 @@ spark_locals_without_parens = [
   direction: 1,
   edge: 1,
   edge: 2,
+  external_objects: 1,
   full_text_index: 1,
   full_text_index: 2,
   identity: 1,

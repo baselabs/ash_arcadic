@@ -315,7 +315,7 @@ defmodule AshArcadic.Schema.CodegenTest do
                    Snapshot.build(hd(Target.derive([MistypedArgument])))
                  end
 
-    assert_raise Mix.Error,
+    assert_raise Target.Invalid,
                  "Context resources on a schema client must share one tenant database rule.",
                  fn ->
                    Target.derive([ContextUnique, ContextCustomRule])

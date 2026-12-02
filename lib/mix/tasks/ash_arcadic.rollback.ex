@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 defmodule Mix.Tasks.AshArcadic.Rollback do
-  @shortdoc "Reverse migrations on shared ArcadeDB databases."
+  @shortdoc "Reverse migrations on ArcadeDB database targets."
   @moduledoc @shortdoc
 
   use Mix.Task
