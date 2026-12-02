@@ -61,6 +61,8 @@
       "lib/ash_arcadic/errors/unsupported_filter.ex",
       "lib/ash_arcadic/errors/update_failed.ex",
       "lib/ash_arcadic/full_text_index.ex",
+      "lib/ash_arcadic/functions/ilike.ex",
+      "lib/ash_arcadic/functions/like.ex",
       "lib/ash_arcadic/identifier.ex",
       "lib/ash_arcadic/manual_relationships/traverse.ex",
       "lib/ash_arcadic/multitenancy.ex",
