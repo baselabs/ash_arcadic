@@ -12,14 +12,12 @@ defmodule AshArcadic.Schema do
   """
 
   alias Arcadic.{Error, MigrationSource, Migrator, Server, TransportError}
-  alias Arcadic.Migrator.{Lease, Ledger}
   alias Arcadic.Transport.HTTP
   alias Ash.Domain.Info, as: DomainInfo
   alias AshArcadic.Schema.{History, Live, Target}
 
   @lock_wait_ms 60_000
   @lock_retry_ms 100
-  @drop_lease_ms 60_000
   @database_exists_exception "com.arcadedb.server.DatabaseAlreadyExistsException"
 
   @migration_failures [
@@ -252,11 +250,17 @@ defmodule AshArcadic.Schema do
        when operation in [:create, :drop] and transport != HTTP,
        do: :admin_transport_required
 
-  defp preflight(:drop, %{owned?: true} = route, _source, _opts),
-    do: preflight_drop(fn -> preflight_owned_drop(route) end)
+  defp preflight(:drop, %{owned?: true, target: %{unmanaged_resources: [_ | _]}}, _source, _opts),
+    do: :unmanaged_schema_resources
+
+  defp preflight(:drop, %{owned?: true, conn: conn}, _source, _opts),
+    do: migration_preflight(fn -> Migrator.preflight_drop_database(conn) end)
 
   defp preflight(:drop, route, {:ok, _, modules}, _opts),
-    do: preflight_drop(fn -> preflight_reversal(route, modules) end)
+    do: preflight_rollback(route, modules, to: 0)
+
+  defp preflight(:rollback, route, {:ok, _, modules}, opts),
+    do: preflight_rollback(route, modules, opts)
 
   defp preflight(:baseline, _route, {:ok, entries, _}, opts) do
     unless Enum.any?(entries, &(&1.version == opts[:version])), do: :baseline_version_missing
@@ -264,7 +268,13 @@ defmodule AshArcadic.Schema do
 
   defp preflight(_operation, _route, _source, _opts), do: nil
 
-  defp preflight_drop(check) do
+  defp preflight_rollback(route, modules, opts) do
+    migration_preflight(fn ->
+      Migrator.preflight_rollback(route.conn, modules, rollback_options(route, opts))
+    end)
+  end
+
+  defp migration_preflight(check) do
     case check.() do
       :ok -> nil
       {:error, reason} -> failure_code(reason)
@@ -273,61 +283,6 @@ defmodule AshArcadic.Schema do
     _ -> :schema_preflight_failed
   catch
     _, _ -> :schema_preflight_failed
-  end
-
-  defp preflight_owned_drop(%{target: %{unmanaged_resources: [_ | _]}}),
-    do: {:error, :unmanaged_schema_resources}
-
-  defp preflight_owned_drop(%{conn: conn} = route) do
-    case Server.database_exists?(conn, conn.database) do
-      {:ok, true} -> check_drop_floor(route)
-      {:ok, false} -> :ok
-      {:error, _} = error -> error
-    end
-  end
-
-  # The Arcadic ledger reader checks the floor without creating or upgrading any schema.
-  defp check_drop_floor(route) do
-    with {:ok, rows} <- Ledger.read(route.conn, namespace_name(route)), do: zero_floor(rows)
-  end
-
-  defp zero_floor([%{version: 0, floor: floor} | _]) when floor > 0,
-    do: {:error, :rollback_floor}
-
-  defp zero_floor(_rows), do: :ok
-
-  defp preflight_reversal(route, modules) do
-    with {:ok, rows} <- Ledger.read(route.conn, namespace_name(route)),
-         :ok <- zero_floor(rows) do
-      by_version = Map.new(modules, &{&1.version(), &1})
-      rows |> Enum.reverse() |> preflight_reversals(route.conn, by_version)
-    end
-  end
-
-  defp preflight_reversals([], _conn, _modules), do: :ok
-
-  defp preflight_reversals([row | rows], conn, modules) do
-    with {:ok, mod} <- reversal_module(row, modules),
-         :ok <- preflight_down(mod, conn) do
-      preflight_reversals(rows, conn, modules)
-    end
-  end
-
-  defp reversal_module(row, modules) do
-    mod = Map.get(modules, row.version)
-
-    cond do
-      Ledger.started?(row) and not schema_only?(mod) -> {:error, :schema_outcome_unknown}
-      is_nil(mod) -> {:error, :schema_history_invalid}
-      true -> {:ok, mod}
-    end
-  end
-
-  defp schema_only?(mod),
-    do: function_exported?(mod, :schema_only?, 0) and mod.schema_only?() == true
-
-  defp preflight_down(mod, conn) do
-    if function_exported?(mod, :preflight_down, 1), do: mod.preflight_down(conn), else: :ok
   end
 
   defp dispatch(route, operation, sources, opts, errors, ready?) do
@@ -356,12 +311,7 @@ defmodule AshArcadic.Schema do
   end
 
   defp perform(:rollback, route, _entries, modules, opts),
-    do:
-      Migrator.rollback(
-        route.conn,
-        modules,
-        Keyword.take(opts, [:to, :steps]) ++ namespace(route)
-      )
+    do: Migrator.rollback(route.conn, modules, rollback_options(route, opts))
 
   defp perform(:create, route, entries, modules, opts) do
     with :ok <- ensure_database(route) do
@@ -369,8 +319,8 @@ defmodule AshArcadic.Schema do
     end
   end
 
-  defp perform(:drop, %{owned?: true} = route, _entries, _modules, _opts),
-    do: drop_database(route)
+  defp perform(:drop, %{owned?: true, conn: conn}, _entries, _modules, _opts),
+    do: Migrator.drop_database(conn)
 
   defp perform(:drop, route, entries, modules, _opts),
     do: perform(:rollback, route, entries, modules, to: 0)
@@ -428,41 +378,6 @@ defmodule AshArcadic.Schema do
 
       result ->
         result
-    end
-  end
-
-  defp drop_database(%{conn: conn} = route) do
-    case Server.database_exists?(conn, conn.database) do
-      {:ok, true} -> drop_under_lease(route)
-      {:ok, false} -> :ok
-      {:error, _} = error -> error
-    end
-  end
-
-  defp drop_under_lease(%{conn: conn} = route) do
-    case Lease.start(conn, @drop_lease_ms) do
-      {:ok, lease} ->
-        try do
-          drop_with_fence(route, lease)
-        after
-          Lease.release(lease)
-        end
-
-      {:error, {:shutdown, error}} ->
-        {:error, error}
-
-      {:error, _} ->
-        {:error, :schema_operation_failed}
-    end
-  end
-
-  # Server commands use the admin connection. The lease covers the floor recheck and drop.
-  defp drop_with_fence(%{conn: conn} = route, lease) do
-    with {:ok, table, _fence} <- Lease.fence(lease),
-         guarded = %{conn | migration_lease: table},
-         :ok <- check_drop_floor(%{route | conn: guarded}),
-         :ok <- Lease.check(guarded) do
-      Server.drop_database(conn, conn.database)
     end
   end
 
@@ -531,6 +446,8 @@ defmodule AshArcadic.Schema do
 
   defp namespace(route), do: [namespace: namespace_name(route)]
   defp namespace_name(route), do: "ash_arcadic_" <> Target.stream_id(route.target)
+
+  defp rollback_options(route, opts), do: Keyword.take(opts, [:to, :steps]) ++ namespace(route)
 
   defp report_result(route, :ok), do: report_result(route, {:ok, 0, []})
   defp report_result(route, {:ok, count}), do: report_result(route, {:ok, count, []})

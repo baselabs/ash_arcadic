@@ -8,7 +8,6 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
   import ExUnit.CaptureIO
 
   alias Arcadic.{Conn, MigrationSource, Migrator, Server}
-  alias Arcadic.Migrator.Ledger
   alias AshArcadic.DataLayer
   alias AshArcadic.Schema.{Codegen, Target}
   alias AshArcadic.Test.IntegrationClient
@@ -181,25 +180,29 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
     assert :ok = initial.up(conn)
 
     args = ["--domains", inspect(OwnedDomain), "--migrations-path", root]
-    namespace = "ash_arcadic_" <> Target.stream_id(target)
+    namespace = [namespace: "ash_arcadic_" <> Target.stream_id(target)]
     assert :ok = Baseline.run(args ++ ["--version", "1"])
 
-    assert {:ok, [%{version: 0, floor: 1}, %{version: 1, status: "done"}] = ledger} =
-             Ledger.read(conn, namespace)
+    assert {:ok, %{floor: 1, entries: [%{version: 1, status: :applied}]} = history} =
+             Migrator.history(conn, namespace)
 
     assert_mix_failure(:rollback_floor, fn -> DataLayer.rollback(args ++ ["--to", "0"]) end)
-    assert {:ok, ^ledger} = Ledger.read(conn, namespace)
+    assert {:ok, ^history} = Migrator.history(conn, namespace)
     assert :ok = add_note.up(conn)
     assert :ok = Baseline.run(args ++ ["--version", "2"])
 
-    assert {:ok, [%{version: 0, floor: 2}, %{version: 1}, %{version: 2}] = ledger} =
-             Ledger.read(conn, namespace)
+    assert {:ok,
+            %{
+              floor: 2,
+              entries: [%{version: 1, status: :applied}, %{version: 2, status: :applied}]
+            } =
+              history} = Migrator.history(conn, namespace)
 
     assert_mix_failure(:rollback_floor, fn -> DataLayer.rollback(args ++ ["--to", "1"]) end)
-    assert {:ok, ^ledger} = Ledger.read(conn, namespace)
+    assert {:ok, ^history} = Migrator.history(conn, namespace)
     assert_mix_failure(:rollback_floor, fn -> DataLayer.tear_down(args) end)
     assert {:ok, true} = Server.database_exists?(conn, conn.database)
-    assert {:ok, ^ledger} = Ledger.read(conn, namespace)
+    assert {:ok, ^history} = Migrator.history(conn, namespace)
 
     assert {:ok, []} =
              Arcadic.query(conn, "SELECT FROM AdoptedOwnedArticle", %{}, language: "sql")

@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Adopt existing databases with verified baselines and check for schema drift on demand.
 - Install a client scaffold and Ash setup aliases with Igniter.
 
+### Changed
+
+- Require `arcadic` 3.1 or later in the 3.x series for public migration history, rollback
+  preflight, and guarded database drop.
+
 ## [3.2.0] - 2026-12-02
 
 ### Added

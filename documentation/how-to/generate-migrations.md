@@ -59,9 +59,10 @@ mix ash.rollback --to 0
 Implement `owned_databases?/0` and return `true` only for clients authorized to create and drop all
 their target databases. For other clients, provision the database before setup.
 `mix ash.tear_down` rolls back their managed schema to version zero and leaves the database in place.
-Teardown checks all selected databases before it changes any of them. It refuses to reverse
-a migration that would drop a populated graph type. It refuses to drop an owned database if
-the stream has a baseline floor or a resource with `migrate? false` routes to that database.
+Rollback and teardown check all selected databases before the first schema change. A reversal
+that would drop a populated graph type fails this check. Dropping an owned database is refused
+if any migration namespace has a positive baseline floor or an interrupted migration, or if a
+resource with `migrate? false` routes to the database.
 
 The corresponding namespaced tasks are `ash_arcadic.generate_migrations`, `ash_arcadic.create`,
 `ash_arcadic.migrate`, `ash_arcadic.rollback`, and `ash_arcadic.drop`. Each accepts

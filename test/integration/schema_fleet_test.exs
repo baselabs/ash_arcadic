@@ -8,7 +8,6 @@ defmodule AshArcadic.Integration.SchemaFleetTest do
   import ExUnit.CaptureIO
 
   alias Arcadic.{Conn, MigrationSource, Migrator, Server}
-  alias Arcadic.Migrator.Lease
   alias Arcadic.Schema, as: DatabaseSchema
   alias Arcadic.Transport.Grpc
   alias AshArcadic.{DataLayer, Schema}
@@ -146,6 +145,8 @@ defmodule AshArcadic.Integration.SchemaFleetTest do
              [first, second, new_tenant],
              &match?({:ok, false}, Server.database_exists?(admin, &1))
            )
+
+    assert :ok = DataLayer.tear_down(args)
   end
 
   test "a tenant route colliding with a shared route refuses setup before any DDL", %{
@@ -231,7 +232,7 @@ defmodule AshArcadic.Integration.SchemaFleetTest do
     assert {:ok, true} = Server.database_exists?(admin, second)
   end
 
-  test "teardown preflights every borrowed database before changing any schema", %{
+  test "rollback and teardown preflight every borrowed database before changing schema", %{
     admin: admin,
     tenants: [first, second | _]
   } do
@@ -253,13 +254,9 @@ defmodule AshArcadic.Integration.SchemaFleetTest do
                language: "sql"
              )
 
-    output =
-      capture_io(:stderr, fn ->
-        assert_raise Mix.Error, fn -> DataLayer.tear_down(args) end
-      end)
+    assert_fleet_refusal(fn -> DataLayer.rollback(args ++ ["--to", "0"]) end)
+    assert_fleet_refusal(fn -> DataLayer.tear_down(args) end)
 
-    assert output =~ "database #1 skipped with code schema_preflight_failed."
-    assert output =~ "database #2 failed with code populated_type."
     namespace = [namespace: "ash_arcadic_" <> Target.stream_id(target)]
     assert {:ok, [migration]} = MigrationSource.load(Target.directory(target, root))
 
@@ -276,17 +273,44 @@ defmodule AshArcadic.Integration.SchemaFleetTest do
     assert id == params["id"]
   end
 
+  test "owned fleet teardown checks every migration namespace before dropping a database", %{
+    admin: admin,
+    root: root,
+    target: target,
+    tenants: [first, second | _]
+  } do
+    args = ["--domains", inspect(Domain), "--migrations-path", root]
+    assert :ok = DataLayer.setup(args)
+    assert {:ok, [migration]} = MigrationSource.load(Target.directory(target, root))
+    conn = Conn.with_database(admin, second)
+    assert {:ok, 1} = Migrator.baseline(conn, [migration], 1, namespace: "other_stream")
+
+    assert {:error,
+            [
+              %{status: :skipped, code: :schema_preflight_failed},
+              %{status: :failed, code: :rollback_floor}
+            ]} = Schema.run(:drop, [target], root, [])
+
+    assert article_type?(admin, first)
+    assert article_type?(admin, second)
+  end
+
   test "release migration waits for a held lease and rereads pending history", %{
     admin: admin,
+    root: root,
+    target: target,
     tenants: [first | _]
   } do
     Application.put_env(:ash_arcadic, :schema_fleet_tenants, [first])
     restore_lock_wait_on_exit()
     assert :ok = Server.create_database(admin, first)
     conn = Conn.with_database(admin, first)
-    assert {:ok, lease} = Lease.start(conn, 60_000)
+    assert {:ok, [migration]} = MigrationSource.load(Target.directory(target, root))
+    holder = hold_lease_during_verification(conn, migration)
+    holder_pid = holder.pid
 
     try do
+      assert_receive {:migration_lease_held, ^holder_pid}, 10_000
       Application.put_env(:ash_arcadic, :migration_lock_wait_ms, 0)
 
       assert {:error, [%{status: :failed, code: :migration_locked}]} =
@@ -297,14 +321,15 @@ defmodule AshArcadic.Integration.SchemaFleetTest do
       provision = Task.async(fn -> Schema.provision_tenant({:ash_arcadic, Client}, first) end)
 
       assert [{^migrate, nil}, {^provision, nil}] = Task.yield_many([migrate, provision], 750)
-      assert :ok = Lease.release(lease)
+      send(holder_pid, :finish_verification)
+      assert {:error, :verification_declined} = Task.await(holder, 10_000)
 
       assert {:ok, [%{status: :ok, migrations: first_count}]} = Task.await(migrate, 10_000)
       assert {:ok, [%{status: :ok, migrations: second_count}]} = Task.await(provision, 10_000)
       assert Enum.sort([first_count, second_count]) == [0, 1]
       assert article_type?(admin, first)
     after
-      Lease.release(lease)
+      send(holder_pid, :finish_verification)
     end
   end
 
@@ -403,6 +428,32 @@ defmodule AshArcadic.Integration.SchemaFleetTest do
 
       :error ->
         on_exit(fn -> Application.delete_env(:ash_arcadic, :migration_lock_wait_ms) end)
+    end
+  end
+
+  defp assert_fleet_refusal(operation) do
+    output = capture_io(:stderr, fn -> assert_raise Mix.Error, operation end)
+    assert output =~ "database #1 skipped with code schema_preflight_failed."
+    assert output =~ "database #2 failed with code populated_type."
+  end
+
+  defp hold_lease_during_verification(conn, migration) do
+    owner = self()
+
+    Task.async(fn ->
+      Migrator.baseline(conn, [migration], migration.version(),
+        verify: fn _conn -> await_verification(owner) end
+      )
+    end)
+  end
+
+  defp await_verification(owner) do
+    send(owner, {:migration_lease_held, self()})
+
+    receive do
+      :finish_verification -> {:error, :verification_declined}
+    after
+      20_000 -> {:error, :verification_timed_out}
     end
   end
 
