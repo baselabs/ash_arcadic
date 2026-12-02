@@ -2224,9 +2224,8 @@ defmodule AshArcadic.DataLayer do
   # Bulk UPSERT via UNWIND MERGE — the ArcadeDB divergence from the AGE sibling (which
   # BANS MERGE). Ash routes a bulk `upsert? true` action here with `options.upsert? ==
   # true`. `upsert_identity_keys/2` appends the `:attribute` discriminator to the merge
-  # key so a cross-tenant PK collision MATCHes nothing and CREATEs its own tenant-local
-  # row (D4 — never hijacks another tenant's row); `:context` isolates by database and
-  # needs no discriminator.
+  # key so a cross-tenant PK collision takes the create branch. The generated PK
+  # index rejects that insert. `:context` isolates writes by database.
   defp do_bulk_create(resource, entries, %{upsert?: true} = options) do
     identity_keys =
       upsert_identity_keys(
@@ -2308,7 +2307,10 @@ defmodule AshArcadic.DataLayer do
       label = validated_label(resource)
       rows = Enum.map(entries, fn {_changeset, props} -> props end)
       return_records? = Map.get(options, :return_records?, false)
-      cypher = "UNWIND $rows AS row CREATE (n:#{label}) SET n += row#{atomic_set} RETURN n"
+      fields = bulk_property_fields(entries)
+      references = Map.new(fields, &{&1, "row.#{&1}"})
+      pattern = property_pattern(fields, references)
+      cypher = "UNWIND $rows AS row CREATE (n:#{label} #{pattern})#{atomic_set} RETURN n"
 
       conn
       |> write_command(cypher, Map.merge(atomic_params, %{"rows" => rows}))
@@ -2334,21 +2336,14 @@ defmodule AshArcadic.DataLayer do
   end
 
   # One UNWIND MERGE for the whole batch. Per row we ship: the identity values TOP-LEVEL
-  # (read by the merge pattern as `r.<key>` — the P4-proven bulk form, distinct from the
-  # single-row `$mk_<key>` bound form), plus the namespaced container `"__arcadic_all__"` (the full
-  # property map → ON CREATE `n += r.__arcadic_all__`, seeds the force-set discriminator from all_props
-  # → D4 tenant-scoped merge) and `"__arcadic_set__"` (the ON MATCH subset → `n += r.__arcadic_set__`;
-  # leading-underscore so a PK/identity literally named `:set`/`:all` can't collide). BOTH atomic phases fold (V8
-  # parity with run_upsert): the representative's `create_atomics` → ON CREATE SET suffix,
-  # its `atomics` → ON MATCH SET suffix — Ash groups a bulk batch by `{atomics,
-  # create_atomics, filter}` (create/bulk.ex:1233), so all entries share the head's
-  # atomics/create_atomics (same assumption bulk_create_atomic_set makes). The atomic
-  # $paramN literals are shared across every unwound row and ride the wire, so encode-gate
-  # them too; a sensitive/non-stored/discriminator atomic TARGET fails closed value-free
-  # (upsert_atomic_set → Write.atomic_fragments guards the LHS on BOTH phases, spec §7.1).
+  # (read by the merge pattern as `r.<key>`), the create properties and the ON MATCH
+  # subset. The two map keys start with underscores to avoid collisions with properties.
+  # Ash groups rows by `{atomics, create_atomics, filter}`, so both clauses can share
+  # the first changeset's atomics and their bound parameters across the batch.
   defp run_bulk_upsert(resource, [{rep_changeset, _} | _] = entries, options, identity_keys) do
     return_records? = Map.get(options, :return_records?, false)
-    identity_key_strings = Enum.map(identity_keys, &Info.property_name(resource, &1))
+    identity_fields = Enum.map(identity_keys, &validated_property(resource, &1))
+    references = Map.new(identity_fields, &{&1, "r.#{&1}"})
 
     rows =
       Enum.map(entries, fn {changeset, all_props} ->
@@ -2363,7 +2358,7 @@ defmodule AshArcadic.DataLayer do
         # same-named identity/PK carried TOP-LEVEL: `Arcadic.Identifier` requires a leading LETTER,
         # so a field named `:set`/`:all` stays top-level while the containers ride `__arcadic_*__`.
         all_props
-        |> Map.take(identity_key_strings)
+        |> Map.take(identity_fields)
         |> Map.merge(%{"__arcadic_all__" => all_props, "__arcadic_set__" => set})
       end)
 
@@ -2375,16 +2370,18 @@ defmodule AshArcadic.DataLayer do
     # byte-echoing `Jason.EncodeError` raise on 1.1 — Rule 4).
     with {:ok, match_set, params} <- upsert_atomic_set(resource, rep_changeset.atomics, %{}),
          {:ok, create_set, params} <-
-           upsert_atomic_set(resource, rep_changeset.create_atomics, params),
+           Write.atomic_fragments(resource, rep_changeset.create_atomics, params, references),
          :ok <- encode_gate(resource, %{"rows" => rows}, CreateFailed),
          :ok <- encode_gate(resource, params, CreateFailed),
          {:ok, conn} <- bulk_conn(resource, entries) do
       label = validated_label(resource)
-      merge_pattern = bulk_merge_pattern(resource, identity_keys)
+      pattern = property_pattern(identity_fields, references)
+      create_fields = bulk_property_fields(entries)
+      on_create = upsert_create_clause(create_fields, "r.__arcadic_all__", references, create_set)
 
       cypher =
-        "UNWIND $rows AS r MERGE (n:#{label} #{merge_pattern}) " <>
-          "ON CREATE SET n += r.__arcadic_all__#{create_set} ON MATCH SET n += r.__arcadic_set__#{match_set} RETURN n"
+        "UNWIND $rows AS r MERGE (n:#{label} #{pattern})#{on_create} " <>
+          "ON MATCH SET n += r.__arcadic_set__#{match_set} RETURN n"
 
       conn
       |> write_command(cypher, Map.merge(params, %{"rows" => rows}))
@@ -2410,28 +2407,27 @@ defmodule AshArcadic.DataLayer do
     end
   end
 
-  # The bulk MERGE identity pattern `{k1: r.k1, ...}` — each key validated as an identifier
-  # (only the field NAME is interpolated), each value read TOP-LEVEL off the unwound `r`
-  # (NEVER interpolated). Composite identities supported. Distinct from the single-row
-  # `merge_identity/3`'s `$mk_<key>` bound form: the values ride inside `$rows`.
-  defp bulk_merge_pattern(resource, identity_keys) do
-    "{" <>
-      Enum.map_join(identity_keys, ", ", fn key ->
-        k = validated_property(resource, key)
-        "#{k}: r.#{k}"
-      end) <> "}"
+  defp bulk_property_fields(entries) do
+    entries
+    |> Enum.flat_map(fn {_changeset, props} -> Map.keys(props) end)
+    |> Enum.uniq()
+    |> Enum.sort()
+    |> Enum.map(&Identifier.validate!/1)
   end
 
-  # Shared create-phase atomic SET fragments for a bulk create — Ash groups by create_atomics so all
-  # entries share the representative from the first. Empty ("") when there are no create atomics; else
-  # a `, n.<f> = <cypher>` continuation of the existing `SET n += row`, applied to every unwound row.
+  defp property_pattern(fields, references) do
+    body = Enum.map_join(fields, ", ", &"#{&1}: #{Map.fetch!(references, &1)}")
+    "{" <> body <> "}"
+  end
+
+  # Ash groups by create_atomics. These expressions read the pre-SET vertex,
+  # which was empty for an unwound create.
   defp bulk_create_atomic_set(_resource, [{%{create_atomics: []}, _props} | _]),
     do: {:ok, "", %{}}
 
   defp bulk_create_atomic_set(resource, [{changeset, _props} | _]) do
-    case Write.atomic_fragments(resource, changeset.create_atomics, %{}) do
-      {:ok, [], _params} -> {:ok, "", %{}}
-      {:ok, frags, params} -> {:ok, ", " <> Enum.join(frags, ", "), params}
+    case Write.atomic_fragments(resource, changeset.create_atomics, %{}, %{}) do
+      {:ok, frags, params} -> {:ok, set_clause(frags, " SET "), params}
       {:error, _} = err -> err
     end
   end
@@ -2521,6 +2517,10 @@ defmodule AshArcadic.DataLayer do
   defp do_upsert(resource, changeset, _keys, identity_keys) do
     props = changeset_to_properties(resource, changeset)
     on_match = upsert_set_map(resource, changeset, identity_keys)
+    {match_pattern, match_params, references} = merge_identity(resource, changeset, identity_keys)
+    # A conditional miss starts with an empty vertex. A MERGE create already carries
+    # its matched properties before ON CREATE, so atomics can read those bound values.
+    create_references = if is_nil(changeset.filter), do: references, else: %{}
 
     # Everything that rides the wire is gated BEFORE any DB touch: $props/$on_match per
     # attribute (props already carries the identity values too; attribute-naming contract
@@ -2533,19 +2533,22 @@ defmodule AshArcadic.DataLayer do
     # upsert-insert). The two share one $paramN accumulator (threaded) so their params never collide.
     with {:ok, match_set, params} <- upsert_atomic_set(resource, changeset.atomics, %{}),
          {:ok, create_set, params} <-
-           upsert_atomic_set(resource, changeset.create_atomics, params),
+           Write.atomic_fragments(resource, changeset.create_atomics, params, create_references),
          :ok <- encode_gate(resource, Map.merge(props, on_match), CreateFailed),
          :ok <- encode_gate(resource, params, CreateFailed) do
-      run_upsert(
-        resource,
-        changeset,
-        identity_keys,
-        props,
-        on_match,
-        match_set,
-        create_set,
-        params
-      )
+      spec = %{
+        label: validated_label(resource),
+        match_pattern: match_pattern,
+        match_params: match_params,
+        props: props,
+        on_match: on_match,
+        match_set: match_set,
+        create_set: create_set,
+        create_references: create_references,
+        atomic_params: params
+      }
+
+      run_upsert(resource, changeset, spec)
     else
       # Normalize the atomic-fold rejection (sibling parity with do_update_query_statement):
       # a raw %UnsupportedFilter{} from upsert_atomic_set is filter-flavored — misleading
@@ -2572,35 +2575,11 @@ defmodule AshArcadic.DataLayer do
     end
   end
 
-  defp run_upsert(
-         resource,
-         changeset,
-         identity_keys,
-         props,
-         on_match,
-         match_set,
-         create_set,
-         params
-       ) do
+  defp run_upsert(resource, changeset, spec) do
     case write_conn(resource, changeset) do
       {:ok, conn} ->
-        {match_pattern, match_params} = merge_identity(resource, changeset, identity_keys)
+        spec = Map.put(spec, :conn, conn)
 
-        spec = %{
-          conn: conn,
-          label: validated_label(resource),
-          match_pattern: match_pattern,
-          match_params: match_params,
-          props: props,
-          on_match: on_match,
-          match_set: match_set,
-          create_set: create_set,
-          atomic_params: params
-        }
-
-        # An upsert_condition arrives as changeset.filter (Ash's handle_upsert stashes it there;
-        # bulk threads it via Ash.Changeset.filter/2). Unconditional upserts keep the original
-        # single-statement MERGE unchanged.
         if is_nil(changeset.filter) do
           merge_upsert(resource, spec)
         else
@@ -2622,11 +2601,18 @@ defmodule AshArcadic.DataLayer do
     end
   end
 
-  # The unconditional upsert — one MERGE statement (pre-upsert_condition behavior, unchanged).
+  # The unconditional upsert uses one MERGE for the match and create branches.
   defp merge_upsert(resource, spec) do
+    on_create =
+      upsert_create_clause(
+        Map.keys(spec.props),
+        "$props",
+        spec.create_references,
+        spec.create_set
+      )
+
     cypher =
-      "MERGE (n:#{spec.label} #{spec.match_pattern}) " <>
-        "ON CREATE SET n += $props#{spec.create_set} " <>
+      "MERGE (n:#{spec.label} #{spec.match_pattern})#{on_create} " <>
         "ON MATCH SET n += $on_match#{spec.match_set} RETURN n"
 
     params =
@@ -2638,6 +2624,24 @@ defmodule AshArcadic.DataLayer do
     |> write_command(cypher, params)
     |> decode_upsert_result(resource)
   end
+
+  # ArcadeDB folds property assignments into the initial vertex save. A map SET
+  # saves the indexed vertex again and can queue a null key for commit replay.
+  defp upsert_create_clause(fields, source, references, atomics) do
+    assignments =
+      fields
+      |> Enum.sort()
+      |> Enum.reject(&Map.has_key?(references, &1))
+      |> Enum.map(fn field ->
+        name = Identifier.validate!(field)
+        "n.#{name} = #{source}.#{name}"
+      end)
+
+    set_clause(assignments ++ atomics, " ON CREATE SET ")
+  end
+
+  defp set_clause([], _prefix), do: ""
+  defp set_clause(assignments, prefix), do: prefix <> Enum.join(assignments, ", ")
 
   # upsert_condition: the ON MATCH update applies ONLY when the condition holds on the EXISTING
   # row. Cypher's MERGE cannot express a conditional ON MATCH plus a skip signal in one statement,
@@ -2700,7 +2704,7 @@ defmodule AshArcadic.DataLayer do
         {:ok, Ash.Resource.put_metadata(decode_upsert_row(resource, row), :upsert_skipped, true)}
 
       {:ok, []} ->
-        cypher = "CREATE (n:#{spec.label}) SET n += $props#{spec.create_set} RETURN n"
+        cypher = "CREATE (n:#{spec.label} $props)#{set_clause(spec.create_set, " SET ")} RETURN n"
         params = Map.merge(spec.atomic_params, %{"props" => spec.props})
 
         spec.conn
@@ -2767,18 +2771,18 @@ defmodule AshArcadic.DataLayer do
   defp merge_identity(resource, changeset, identity_keys) do
     types = Info.attribute_types(resource)
 
-    {pairs, params} =
-      Enum.reduce(identity_keys, {[], %{}}, fn key, {pairs, params} ->
+    {fields, params, references} =
+      Enum.reduce(identity_keys, {[], %{}, %{}}, fn key, {fields, params, references} ->
         field = validated_property(resource, key)
 
         value =
           Cast.serialize_value(Ash.Changeset.get_attribute(changeset, key), Map.get(types, key))
 
         param = "mk_#{field}"
-        {["#{field}: $#{param}" | pairs], Map.put(params, param, value)}
+        {[field | fields], Map.put(params, param, value), Map.put(references, field, "$#{param}")}
       end)
 
-    {"{" <> Enum.join(Enum.reverse(pairs), ", ") <> "}", params}
+    {property_pattern(Enum.reverse(fields), references), params, references}
   end
 
   # The ON MATCH property set — the Ash upsert-fields subset (`set_on_upsert/2`),

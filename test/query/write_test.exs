@@ -37,6 +37,18 @@ defmodule AshArcadic.Query.WriteTest do
     refute set_clause =~ "$static"
   end
 
+  test "create atomics reference initial merge keys and treat other fields as absent" do
+    atomics = [
+      name: Ash.Expr.expr(id <> " label"),
+      age: Ash.Expr.expr(age + 1)
+    ]
+
+    assert {:ok, ["n.name = ($mk_id + $param1)", "n.age = (null + $param2)"], params} =
+             Write.atomic_fragments(CrudPerson, atomics, %{}, %{"id" => "$mk_id"})
+
+    assert params == %{"param1" => " label", "param2" => 1}
+  end
+
   test "a record SET evaluates atomic properties together and keeps non-overlapping static changes" do
     changeset = %Ash.Changeset{
       attributes: %{age: 99, name: "Discarded", born: ~D[2026-12-01]},

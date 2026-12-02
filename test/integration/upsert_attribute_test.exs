@@ -65,4 +65,29 @@ defmodule AshArcadic.Integration.UpsertAttributeTest do
     assert Enum.map(rows, & &1.name) == ["Second"]
     assert length(rows) == 1
   end
+
+  test "bulk upserts insert fresh primary keys and match existing keys in the tenant" do
+    attrs = [%{id: "bulk-one", name: "first"}, %{id: "bulk-two", amount: 2}]
+    opts = [tenant: "org1", upsert?: true, upsert_fields: [:name, :amount], return_records?: true]
+
+    assert %Ash.BulkResult{status: :success} =
+             Ash.bulk_create(attrs, AttributeDoc, :upsert, opts)
+
+    assert %Ash.BulkResult{status: :success} =
+             Ash.bulk_create([%{id: "bulk-one", name: "updated"}], AttributeDoc, :upsert, opts)
+
+    rows = Ash.read!(AttributeDoc, tenant: "org1")
+
+    assert Enum.sort(Enum.map(rows, &{&1.id, &1.name, &1.amount})) ==
+             [{"bulk-one", "updated", nil}, {"bulk-two", nil, 2}]
+  end
+
+  test "bulk creates write primary keys before the first save" do
+    attrs = [%{id: "bulk-first", name: "first"}, %{id: "bulk-second", amount: 2}]
+
+    assert %Ash.BulkResult{status: :success, records: records} =
+             Ash.bulk_create(attrs, AttributeDoc, :create, tenant: "org1", return_records?: true)
+
+    assert Enum.sort(Enum.map(records, & &1.id)) == ["bulk-first", "bulk-second"]
+  end
 end

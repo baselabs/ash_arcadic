@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reported type before retrying the migration.
   [Upgrade primary-key indexes](documentation/how-to/generate-migrations.md#upgrade-primary-key-indexes-for-attribute-tenancy).
 
+### Fixed
+
+- Initialize primary keys and insert properties when ArcadeDB first saves a vertex during
+  an upsert or bulk create, so writes work with generated indexes.
+
 ## [3.3.0] - 2026-12-02
 
 ### Added

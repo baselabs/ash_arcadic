@@ -161,8 +161,9 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
   end
 
   test "the PK replacement refuses existing cross-tenant duplicates and reverses cleanly", %{
-    admin: conn
+    admin: admin
   } do
+    conn = create_test_database(admin, :schema_history_database)
     [target] = Target.derive([SchemaHistory.Entry])
     root = Path.join(System.tmp_dir!(), "ash_arcadic_pk_#{conn.database}")
     on_exit(fn -> File.rm_rf!(root) end)
@@ -174,7 +175,7 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
     assert :ok = initial.up(conn)
 
     series = "private-series"
-    insert_entry(series, 1, "source-tenant")
+    insert_entry(series, 1, "source-tenant", :upsert)
     insert_entry(series, 1, "duplicate-tenant")
     insert_entry(series, 2, "duplicate-tenant")
 
@@ -219,7 +220,7 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
   test "the floor protects an empty adopted type from reversal and owned database drop", %{
     admin: admin
   } do
-    conn = create_owned_database(admin)
+    conn = create_test_database(admin, :owned_adoption_database)
     [target] = Target.derive([OwnedArticle])
     root = Path.join(System.tmp_dir!(), "ash_arcadic_floor_#{conn.database}")
     on_exit(fn -> File.rm_rf!(root) end)
@@ -258,13 +259,13 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
              Arcadic.query(conn, "SELECT FROM AdoptedOwnedArticle", %{}, language: "sql")
   end
 
-  defp create_owned_database(admin) do
+  defp create_test_database(admin, route_key) do
     database = "ashx_adoption_" <> Base.encode16(:crypto.strong_rand_bytes(8), case: :lower)
     :ok = Server.create_database!(admin, database)
-    Application.put_env(:ash_arcadic, :owned_adoption_database, database)
+    Application.put_env(:ash_arcadic, route_key, database)
 
     on_exit(fn ->
-      Application.delete_env(:ash_arcadic, :owned_adoption_database)
+      Application.delete_env(:ash_arcadic, route_key)
 
       if Server.database_exists?(admin, database) == {:ok, true} do
         Server.drop_database!(admin, database)
@@ -298,11 +299,13 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
     sql!(conn, "CREATE INDEX ON AdoptionArticle (extra) NOTUNIQUE")
   end
 
-  defp insert_entry(series, sequence, tenant) do
-    Ash.create!(SchemaHistory.Entry, %{series: series, sequence: sequence},
+  defp insert_entry(series, sequence, tenant, action \\ :create) do
+    SchemaHistory.Entry
+    |> Ash.Changeset.for_create(action, %{series: series, sequence: sequence},
       domain: SchemaHistory.Domain,
       tenant: tenant
     )
+    |> Ash.create!()
   end
 
   defp entry_index_names(conn) do

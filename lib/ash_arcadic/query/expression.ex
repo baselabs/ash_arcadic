@@ -63,7 +63,8 @@ defmodule AshArcadic.Query.Expression do
         %Query{resource: r} = query
       ) do
     if ref_ok?(r, attr) do
-      {:ok, query, "n.#{Identifier.validate!(Info.property_name(attr))}"}
+      field = Identifier.validate!(Info.property_name(attr))
+      {:ok, query, property_reference(query, field)}
     else
       {:error, unsupported(:ref, attr.name)}
     end
@@ -188,6 +189,11 @@ defmodule AshArcadic.Query.Expression do
 
   # Anything else (an un-mapped operator/function) → unsupported value-free.
   def translate(other, _query), do: {:error, unsupported(shape(other), nil)}
+
+  defp property_reference(%Query{create_references: nil}, field), do: "n.#{field}"
+
+  defp property_reference(%Query{create_references: references}, field),
+    do: Map.get(references, field, "null")
 
   defp binary(query, l, r, op) do
     with {:ok, q1, lc} <- translate(l, query),

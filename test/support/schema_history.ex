@@ -13,7 +13,10 @@ defmodule AshArcadic.Test.SchemaHistory do
     @behaviour AshArcadic.Client
 
     @impl true
-    defdelegate conn(), to: IntegrationClient
+    def conn do
+      database = Application.fetch_env!(:ash_arcadic, :schema_history_database)
+      Arcadic.Conn.with_database(IntegrationClient.conn(), database)
+    end
   end
 
   defmodule Entry do
@@ -45,6 +48,11 @@ defmodule AshArcadic.Test.SchemaHistory do
 
     actions do
       defaults [:read, create: [:series, :sequence, :title]]
+
+      create :upsert do
+        accept [:series, :sequence, :title]
+        upsert? true
+      end
     end
 
     identities do

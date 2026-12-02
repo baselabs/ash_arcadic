@@ -53,12 +53,23 @@ defmodule AshArcadic.Query.Write do
   Atomic SET fragments (`["n.<f> = <cypher>", …]`) + params for a list of `{field, hydrated_expr}`
   atomics, `seed_params`-threaded. Value-free fail-closed on a discriminator target or a
   sensitive or non-stored target or an unsupported RHS. Shared by the write callbacks.
+  On insert, pass the known initial property references before the vertex exists.
   """
-  @spec atomic_fragments(Ash.Resource.t(), keyword(), map()) ::
+  @spec atomic_fragments(
+          Ash.Resource.t(),
+          keyword(),
+          map(),
+          %{optional(String.t()) => String.t()} | nil
+        ) ::
           {:ok, [String.t()], map()} | {:error, Exception.t()}
-  def atomic_fragments(resource, atomics, seed_params) do
+  def atomic_fragments(resource, atomics, seed_params, create_references \\ nil) do
     disc = discriminator(resource)
-    working = %Query{resource: resource, params: seed_params}
+
+    working = %Query{
+      resource: resource,
+      params: seed_params,
+      create_references: create_references
+    }
 
     case atomic_set(atomics, working, disc) do
       {:ok, frags, working} -> {:ok, frags, working.params}

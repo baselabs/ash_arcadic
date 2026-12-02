@@ -14,6 +14,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
     use AshArcadic.Test.IntegrationCase
 
     alias AshArcadic.Replicant.Error
+    alias AshArcadic.Schema.{Migration, Plan, Snapshot, Target}
     alias AshArcadic.Test.Replicant.SinkMirror
 
     # --- The test mirror graph resource: `:attribute`-multitenant, seam-locked write actions +
@@ -165,6 +166,24 @@ if Code.ensure_loaded?(Replicant.Sink) do
     end
 
     describe "effect-once through the sink (handle_transaction/1)" do
+      test "a fresh mirror upsert commits with generated primary-key indexes", %{admin: admin} do
+        [target] = Target.derive([SinkMirror])
+        %{up: operations} = Plan.build(%{}, Snapshot.build(target), false)
+
+        on_exit(fn ->
+          Arcadic.command!(admin, "DROP TYPE ReplicantSinkMirror IF EXISTS", %{}, language: "sql")
+        end)
+
+        assert :ok = Migration.preflight(admin, operations)
+        assert :ok = Migration.execute(admin, operations)
+
+        assert {:ok, 10} =
+                 Sink.handle_transaction(txn(10, [change(:insert, rec("r1", "org1", "v1"))]))
+
+        assert notes("org1") == ["v1"]
+        assert Checkpoint.for_slot(@slot) == 10
+      end
+
       # PROOF 1 — Replay no-op (dup = 0), NON-VACUOUS.
       #
       # A naive "re-deliver the same insert txn, assert count unchanged" is VACUOUS here: the
