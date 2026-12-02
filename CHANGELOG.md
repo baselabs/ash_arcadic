@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Support Arcadic 4 alongside Arcadic 3.1 and exercise generated uniqueness
+- Support Arcadic 4.0.1 and later alongside Arcadic 3.1 and exercise generated uniqueness
   constraints over HTTP and gRPC.
 
 ### Fixed
