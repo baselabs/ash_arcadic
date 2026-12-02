@@ -148,11 +148,11 @@ defmodule AshArcadic.Schema.Codegen do
 
   defp direction(:up, true) do
     """
-        with :ok <- Migration.empty_properties(conn, @data_fields),
-             :ok <- authored_step(conn, :up),
-             :ok <- Migration.preflight(conn, @up) do
-          Migration.execute(conn, @up)
-        end
+        Migration.execute(conn, @up, [
+          &Migration.empty_properties(&1, @data_fields),
+          &authored_step(&1, :up),
+          &Migration.preflight(&1, @up)
+        ])
     """
     |> String.trim_trailing()
   end
@@ -168,10 +168,7 @@ defmodule AshArcadic.Schema.Codegen do
 
   defp direction(:down, true) do
     """
-        with :ok <- preflight_down(conn),
-             :ok <- authored_step(conn, :down) do
-          Migration.execute(conn, @down)
-        end
+        Migration.execute(conn, @down, [&preflight_down/1, &authored_step(&1, :down)])
     """
     |> String.trim_trailing()
   end

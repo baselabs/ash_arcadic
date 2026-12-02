@@ -29,7 +29,7 @@ if Code.ensure_loaded?(Igniter) do
       |> ProjectModule.find_and_update_or_create_module(client, client_body(app), &{:ok, &1})
       |> Config.configure_new("config.exs", :ash, [:default_string_length_count], :codepoints)
       |> configure_client(app, client)
-      |> TaskAliases.add_alias("setup", "ash.setup", if_exists: :append)
+      |> TaskAliases.add_alias("setup", ["ash.setup"], if_exists: :append)
       |> TaskAliases.add_alias("test", ["ash.setup --quiet", "test"],
         if_exists: {:prepend, "ash.setup --quiet"}
       )

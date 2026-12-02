@@ -7,7 +7,7 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
 
   import ExUnit.CaptureIO
 
-  alias Arcadic.{MigrationSource, Migrator, Server}
+  alias Arcadic.{Conn, MigrationSource, Migrator, Server}
   alias Arcadic.Migrator.Ledger
   alias AshArcadic.DataLayer
   alias AshArcadic.Schema.{Codegen, Target}
@@ -78,7 +78,10 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
     @behaviour AshArcadic.Client
 
     @impl true
-    defdelegate conn(), to: IntegrationClient
+    def conn do
+      database = Application.fetch_env!(:ash_arcadic, :owned_adoption_database)
+      Conn.with_database(IntegrationClient.conn(), database)
+    end
 
     @impl true
     def owned_databases?, do: true
@@ -165,8 +168,9 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
   end
 
   test "the floor protects an empty adopted type from reversal and owned database drop", %{
-    admin: conn
+    admin: admin
   } do
+    conn = create_owned_database(admin)
     [target] = Target.derive([OwnedArticle])
     root = Path.join(System.tmp_dir!(), "ash_arcadic_floor_#{conn.database}")
     on_exit(fn -> File.rm_rf!(root) end)
@@ -201,6 +205,22 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
              Arcadic.query(conn, "SELECT FROM AdoptedOwnedArticle", %{}, language: "sql")
   end
 
+  defp create_owned_database(admin) do
+    database = "ashx_adoption_" <> Base.encode16(:crypto.strong_rand_bytes(8), case: :lower)
+    :ok = Server.create_database!(admin, database)
+    Application.put_env(:ash_arcadic, :owned_adoption_database, database)
+
+    on_exit(fn ->
+      Application.delete_env(:ash_arcadic, :owned_adoption_database)
+
+      if Server.database_exists?(admin, database) == {:ok, true} do
+        Server.drop_database!(admin, database)
+      end
+    end)
+
+    Conn.with_database(admin, database)
+  end
+
   defp seed_schema(conn, target, root) do
     assert [%{}] = Codegen.generate([target], root, name: "initial")
 
@@ -210,10 +230,12 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
                allow_data_change: true
              )
 
-    assert {:ok, [initial, _authored] = modules} =
-             MigrationSource.load(Target.directory(target, root))
+    assert {{:ok, [initial, authored] = modules}, []} =
+             Code.with_diagnostics(fn -> MigrationSource.load(Target.directory(target, root)) end)
 
     assert :ok = initial.up(conn)
+    assert {:error, :authored_data_step_required} = authored.up(conn)
+    assert {:error, :authored_data_step_required} = authored.down(conn)
     modules
   end
 

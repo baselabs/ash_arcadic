@@ -21,8 +21,12 @@ defmodule AshArcadic.Schema.Migration do
     |> redact()
   end
 
-  @doc "Execute a preflighted schema plan."
-  def execute(conn, operations), do: each(operations, &execute_operation(conn, &1)) |> redact()
+  @doc "Execute a schema plan after any supplied prerequisite steps succeed in order."
+  def execute(conn, operations, prerequisites \\ []) do
+    with :ok <- each(prerequisites, & &1.(conn)) do
+      each(operations, &execute_operation(conn, &1)) |> redact()
+    end
+  end
 
   @doc "Refuse the generated data-change stub when any affected property has stored values."
   def empty_properties(conn, fields) do

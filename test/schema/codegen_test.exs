@@ -357,7 +357,7 @@ defmodule AshArcadic.Schema.CodegenTest do
     assert %{"previous" => ^predecessor} = Jason.decode!(second)
     assert source =~ "# ash_arcadic previous sha256: #{predecessor}"
     assert source =~ "def schema_only?, do: false"
-    assert source =~ "Migration.empty_properties(conn, @data_fields)"
+    assert source =~ "Migration.empty_properties(&1, @data_fields)"
     assert source =~ ":authored_data_step_required"
     assert Codegen.generate(changed, dir, check: true) == []
   end

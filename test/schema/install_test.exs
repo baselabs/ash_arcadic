@@ -18,7 +18,7 @@ if Code.ensure_loaded?(Igniter.Test) do
       assert files["lib/graph_example/graph_client.ex"] =~ "@behaviour AshArcadic.Client"
       assert files["config/runtime.exs"] =~ ~s|System.get_env("ARCADEDB_PASSWORD")|
       assert files["config/config.exs"] =~ "default_string_length_count: :codepoints"
-      assert files["mix.exs"] =~ ~s(setup: "ash.setup")
+      assert files["mix.exs"] =~ ~s(setup: ["ash.setup"])
       assert files["mix.exs"] =~ ~s(test: ["ash.setup --quiet", "test"])
       assert files[".formatter.exs"] =~ "import_deps: [:ash_arcadic]"
 

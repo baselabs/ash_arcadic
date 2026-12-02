@@ -69,13 +69,15 @@ defmodule AshArcadic.Integration.SchemaFleetTest do
     [target] = Target.derive([Article])
     root = Application.app_dir(:ash_arcadic, "priv/arcadic_migrations")
     directory = Target.directory(target, root)
-    clean_root? = not File.dir?(root)
+    created_parents = Enum.reject([Path.dirname(directory), root], &File.dir?/1)
     previous_domains = Application.fetch_env(:ash_arcadic, :ash_domains)
 
+    refute File.exists?(directory)
+
     on_exit(fn ->
-      File.rm_rf!(directory)
-      if clean_root?, do: File.rmdir!(root)
       restore_domains(previous_domains)
+      File.rm_rf!(directory)
+      Enum.each(created_parents, &remove_empty_directory/1)
     end)
 
     Application.put_env(:ash_arcadic, :ash_domains, [Domain])
@@ -363,16 +365,18 @@ defmodule AshArcadic.Integration.SchemaFleetTest do
     args = Enum.flat_map(paths, &["-pa", &1])
 
     script = """
-    mix_path = :code.lib_dir(:mix, :ebin)
-    if is_list(mix_path), do: Code.delete_path(mix_path)
+    :ok = :code.del_paths([:mix])
     false = Code.ensure_loaded?(Mix)
     {:ok, _} = Application.ensure_all_started(:ash_arcadic)
-    alias AshArcadic.Test.SchemaFleet.Domain
+    alias AshArcadic.Test.SchemaFleet.{Client, Domain}
     Application.put_env(:ash_arcadic, :ash_domains, [Domain])
     database = System.fetch_env!("ASH_ARCADIC_RELEASE_TEST_DATABASE")
     Application.put_env(:ash_arcadic, :integration_database, database)
     Application.put_env(:ash_arcadic, :schema_fleet_tenants, [database])
     {:ok, [%{status: :ok, migrations: 1}]} = AshArcadic.Schema.migrate_all(:ash_arcadic)
+    {:ok, [%{status: :ok, migrations: 0}]} =
+      AshArcadic.Schema.provision_tenant({:ash_arcadic, Client}, database)
+    false = :code.is_loaded(Mix)
     """
 
     assert {_output, 0} =
@@ -382,6 +386,14 @@ defmodule AshArcadic.Integration.SchemaFleetTest do
              )
 
     assert article_type?(admin, first)
+  end
+
+  defp remove_empty_directory(path) do
+    case File.rmdir(path) do
+      :ok -> :ok
+      {:error, reason} when reason in [:enoent, :enotempty, :eexist] -> :ok
+      {:error, reason} -> flunk("Could not remove a fleet fixture directory (#{reason}).")
+    end
   end
 
   defp restore_lock_wait_on_exit do
