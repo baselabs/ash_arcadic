@@ -1,0 +1,381 @@
+# SPDX-FileCopyrightText: 2026 BaseLabs Holdings LLC
+#
+# SPDX-License-Identifier: MIT
+
+defmodule AshArcadic.Schema.CodegenTest do
+  use ExUnit.Case, async: true
+
+  alias AshArcadic.Schema.{Codegen, Plan, Snapshot, Target}
+
+  defmodule OfflineClient do
+    def conn, do: raise("offline generation called the client")
+  end
+
+  defmodule Person do
+    use Ash.Resource, domain: nil, data_layer: AshArcadic.DataLayer
+
+    arcade do
+      client OfflineClient
+      label :SchemaPerson
+      skip [:transient]
+      skip_unique_indexes [:conditional]
+
+      custom_indexes do
+        index [:name, :id], name: :PersonLookup
+      end
+    end
+
+    attributes do
+      uuid_primary_key :id
+      attribute :name, :string, source: :display_name
+      attribute :transient, :string
+    end
+
+    identities do
+      identity :by_name, [:name]
+      identity :conditional, [:name], where: expr(not is_nil(name))
+    end
+  end
+
+  defmodule External do
+    use Ash.Resource, domain: nil, data_layer: AshArcadic.DataLayer
+
+    arcade do
+      client OfflineClient
+      label :ExternalPerson
+      migrate? false
+    end
+
+    attributes do
+      uuid_primary_key :id
+    end
+  end
+
+  defmodule FilteredIdentity do
+    use Ash.Resource, domain: nil, data_layer: AshArcadic.DataLayer
+
+    arcade do
+      client OfflineClient
+    end
+
+    attributes do
+      uuid_primary_key :id
+      attribute :private_marker, :string
+    end
+
+    identities do
+      identity :private_identity, [:private_marker], where: expr(not is_nil(private_marker))
+    end
+  end
+
+  defmodule EqualNulls do
+    use Ash.Resource, domain: nil, data_layer: AshArcadic.DataLayer
+
+    arcade do
+      client OfflineClient
+    end
+
+    attributes do
+      uuid_primary_key :id
+      attribute :private_marker, :string
+    end
+
+    identities do
+      identity :private_identity, [:private_marker], nils_distinct?: false
+    end
+  end
+
+  defmodule ComputedIdentity do
+    use Ash.Resource, domain: nil, data_layer: AshArcadic.DataLayer
+
+    arcade do
+      client OfflineClient
+    end
+
+    attributes do
+      uuid_primary_key :id
+    end
+
+    calculations do
+      calculate :private_marker, :uuid, expr(id)
+    end
+
+    identities do
+      identity :private_identity, [:private_marker]
+    end
+  end
+
+  defmodule ContextUnique do
+    use Ash.Resource, domain: nil, data_layer: AshArcadic.DataLayer
+
+    arcade do
+      client OfflineClient
+    end
+
+    multitenancy do
+      strategy :context
+    end
+
+    attributes do
+      uuid_primary_key :id
+    end
+
+    identities do
+      identity :private_identity, [:id], all_tenants?: true
+    end
+  end
+
+  defmodule ContextCustomRule do
+    use Ash.Resource, domain: nil, data_layer: AshArcadic.DataLayer
+
+    arcade do
+      client OfflineClient
+      tenant_database {__MODULE__, :tenant_db, []}
+    end
+
+    multitenancy do
+      strategy :context
+    end
+
+    attributes do
+      uuid_primary_key :id
+    end
+
+    def tenant_db(_tenant), do: "ContextCustom"
+  end
+
+  defmodule SameLabel do
+    use Ash.Resource, domain: nil, data_layer: AshArcadic.DataLayer
+
+    arcade do
+      client OfflineClient
+      label :SchemaPerson
+    end
+
+    attributes do
+      uuid_primary_key :id
+      attribute :name, :integer, source: :display_name
+    end
+  end
+
+  defmodule KeyedLink do
+    use Ash.Resource, domain: nil, data_layer: AshArcadic.DataLayer
+
+    arcade do
+      client OfflineClient
+
+      edge :link do
+        label :SchemaLink
+        destination __MODULE__
+        properties role: :integer
+        identity [:role]
+      end
+    end
+
+    attributes do
+      uuid_primary_key :id
+    end
+  end
+
+  defmodule ParallelLink do
+    use Ash.Resource, domain: nil, data_layer: AshArcadic.DataLayer
+
+    arcade do
+      client OfflineClient
+
+      edge :link do
+        label :SchemaLink
+        destination __MODULE__
+        properties role: :integer
+        multiple? true
+      end
+    end
+
+    attributes do
+      uuid_primary_key :id
+    end
+  end
+
+  defmodule MistypedArgument do
+    use Ash.Resource, domain: nil, data_layer: AshArcadic.DataLayer
+
+    arcade do
+      client OfflineClient
+
+      edge :link do
+        label :SchemaLink
+        destination __MODULE__
+        properties role: :integer
+      end
+    end
+
+    attributes do
+      uuid_primary_key :id
+    end
+
+    actions do
+      update :link do
+        require_atomic? false
+        argument :to, :uuid
+        argument :role, :string
+        change {AshArcadic.Changes.CreateEdge, edge: :link, to: :to}
+      end
+    end
+  end
+
+  setup do
+    dir =
+      Path.join(System.tmp_dir!(), "ash_arcadic_codegen_#{System.unique_integer([:positive])}")
+
+    on_exit(fn -> File.rm_rf!(dir) end)
+    %{dir: dir, target: hd(Target.derive([Person, External]))}
+  end
+
+  test "snapshot uses physical columns, omits excluded declarations and orders output", %{
+    target: target
+  } do
+    assert [%{resources: [Person]}] = Target.derive([Person, External])
+
+    assert %{
+             "SchemaPerson" => %{
+               "properties" => %{"display_name" => %{"type" => "STRING"}},
+               "indexes" => indexes
+             }
+           } = Snapshot.build(target)
+
+    refute Map.has_key?(Snapshot.build(target)["SchemaPerson"]["properties"], "transient")
+    assert Enum.any?(indexes, &match?(%{"fields" => ["display_name"], "nulls" => "SKIP"}, &1))
+    assert Enum.any?(indexes, &match?(%{"name" => "PersonLookup"}, &1))
+    assert Snapshot.build(target) == Snapshot.build(hd(Target.derive([External, Person, Person])))
+  end
+
+  test "check and dry-run leave an absent output directory absent", %{dir: dir, target: target} do
+    assert_raise Ash.Error.Framework.PendingCodegen, fn ->
+      Codegen.generate([target], dir, check: true)
+    end
+
+    assert [%{source: source}] = Codegen.generate([target], dir, dry_run: true)
+    assert source =~ "def schema_only?, do: true"
+    refute File.exists?(dir)
+  end
+
+  test "identical inputs generate identical bytes and detect a tampered or missing sidecar", %{
+    dir: dir,
+    target: target
+  } do
+    first = Codegen.generate([target], dir, dry_run: true, name: "initial")
+    assert first == Codegen.generate([target], dir, dry_run: true, name: "initial")
+
+    assert [%{stem: stem}] = Codegen.generate([target], dir, name: "initial")
+    assert Codegen.generate([target], dir, check: true) == []
+
+    snapshot = Path.join(Target.directory(target, dir), stem <> ".json")
+    original = File.read!(snapshot)
+    File.write!(snapshot, String.replace(original, "STRING", "LONG"))
+
+    assert_raise Mix.Error, "Generated migration history is inconsistent.", fn ->
+      Codegen.generate([target], dir, check: true)
+    end
+
+    File.write!(snapshot, original)
+    File.rm!(snapshot)
+
+    assert_raise Mix.Error, "Generated migration history is inconsistent.", fn ->
+      Codegen.generate([target], dir, check: true)
+    end
+  end
+
+  test "unsupported identities report the declaration position without values" do
+    cases = [
+      {FilteredIdentity, "has a filter"},
+      {EqualNulls, "requires equal nulls on a nullable key"},
+      {ComputedIdentity, "includes a calculated or non-stored key"},
+      {ContextUnique, "requires uniqueness across context databases"}
+    ]
+
+    for {resource, reason} <- cases do
+      assert_raise Mix.Error,
+                   "Identity #1 #{reason}. Use skip_unique_indexes to manage it separately.",
+                   fn -> Snapshot.build(hd(Target.derive([resource]))) end
+    end
+  end
+
+  test "shared label and edge writer agreement are checked offline" do
+    for resources <- [[Person, SameLabel], [KeyedLink, ParallelLink]] do
+      assert_raise Mix.Error,
+                   "Resources disagree on the physical schema for a shared label.",
+                   fn ->
+                     Snapshot.build(hd(Target.derive(resources)))
+                   end
+    end
+
+    assert_raise Mix.Error,
+                 "An edge property disagrees with its action argument storage type.",
+                 fn ->
+                   Snapshot.build(hd(Target.derive([MistypedArgument])))
+                 end
+
+    assert_raise Mix.Error,
+                 "Context resources on a schema client must share one tenant database rule.",
+                 fn ->
+                   Target.derive([ContextUnique, ContextCustomRule])
+                 end
+  end
+
+  test "source and storage changes are refused until explicitly marked authored" do
+    old = %{
+      "type" => "STRING",
+      "storage" => "string",
+      "required" => false,
+      "attributes" => ["name"]
+    }
+
+    new = %{old | "type" => "LONG", "storage" => "integer"}
+    before = property_schema("original_name", old)
+
+    for next <- [property_schema("renamed_property", old), property_schema("original_name", new)] do
+      assert_raise Mix.Error,
+                   "A property source or storage type changed. Pass --allow-data-change to author both directions.",
+                   fn -> Plan.build(before, next, false) end
+
+      assert %{data_changes: [{"Example", "original_name"}]} = Plan.build(before, next, true)
+    end
+  end
+
+  test "successive migrations link snapshots and authored changes disable auto-resume", %{
+    dir: dir,
+    target: target
+  } do
+    assert [%{snapshot: first}] = Codegen.generate([target], dir, name: "initial")
+    changed = Target.derive([SameLabel])
+
+    assert [%{source: source, snapshot: second}] =
+             Codegen.generate(changed, dir, name: "change_type", allow_data_change: true)
+
+    predecessor = :sha256 |> :crypto.hash(first) |> Base.encode16(case: :lower)
+    assert %{"previous" => ^predecessor} = Jason.decode!(second)
+    assert source =~ "# ash_arcadic previous sha256: #{predecessor}"
+    assert source =~ "def schema_only?, do: false"
+    assert source =~ "Migration.empty_properties(conn, @data_fields)"
+    assert source =~ ":authored_data_step_required"
+    assert Codegen.generate(changed, dir, check: true) == []
+  end
+
+  test "named generation squashes the development suffix", %{dir: dir, target: target} do
+    assert [%{stem: dev}] = Codegen.generate([target], dir, dev: true)
+    assert String.ends_with?(dev, "_dev")
+
+    assert [%{stem: named}] = Codegen.generate([target], dir, name: "initial")
+    assert String.ends_with?(named, "_initial")
+    assert named != dev
+
+    assert Enum.sort(File.ls!(Target.directory(target, dir))) ==
+             [named <> ".exs", named <> ".json"]
+
+    assert Codegen.generate([target], dir, check: true) == []
+  end
+
+  defp property_schema(name, property) do
+    %{"Example" => %{"kind" => "VERTEX", "indexes" => [], "properties" => %{name => property}}}
+  end
+end

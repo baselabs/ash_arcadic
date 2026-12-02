@@ -18,6 +18,8 @@ section to configure connections, labels, edges, and search indexes.
 Configuration for the ArcadeDB data layer.
 
 ### Nested DSLs
+ * [custom_indexes](#arcade-custom_indexes)
+   * index
  * [edge](#arcade-edge)
  * [vector_index](#arcade-vector_index)
  * [sparse_vector_index](#arcade-sparse_vector_index)
@@ -37,8 +39,54 @@ Configuration for the ArcadeDB data layer.
 | [`label`](#arcade-label){: #arcade-label } | `atom \| String.t` |  | Vertex label. Defaults to the resource's short module name. |
 | [`skip`](#arcade-skip){: #arcade-skip } | `list(atom)` | `[]` | Attribute names excluded from ArcadeDB properties. |
 | [`sensitive`](#arcade-sensitive){: #arcade-sensitive } | `list(atom)` | `[]` | Sensitive attributes must use binary storage or appear in `skip`. The application encrypts stored values. |
+| [`migrate?`](#arcade-migrate?){: #arcade-migrate? } | `boolean` | `true` | Include this resource in schema generation and migration target discovery. |
+| [`skip_unique_indexes`](#arcade-skip_unique_indexes){: #arcade-skip_unique_indexes } | `list(atom)` | `[]` | Identity names whose unique indexes are managed outside codegen. |
 | [`tenant_database`](#arcade-tenant_database){: #arcade-tenant_database } | `mfa` |  | MFA applied as `apply(m, f, [tenant \| a])` returning the ArcadeDB database name for a `:context` tenant. Defaults to encoding the tenant string. |
 
+
+
+### arcade.custom_indexes
+Additional indexes managed by schema codegen.
+
+### Nested DSLs
+ * [index](#arcade-custom_indexes-index)
+
+
+
+
+
+### arcade.custom_indexes.index
+```elixir
+index fields
+```
+
+
+Declares an additional ArcadeDB index on stored attributes.
+
+
+
+
+
+### Arguments
+
+| Name | Type | Default | Docs |
+|------|------|---------|------|
+| [`fields`](#arcade-custom_indexes-index-fields){: #arcade-custom_indexes-index-fields .spark-required} | `list(atom)` |  | Stored attributes in index order. |
+### Options
+
+| Name | Type | Default | Docs |
+|------|------|---------|------|
+| [`name`](#arcade-custom_indexes-index-name){: #arcade-custom_indexes-index-name } | `atom` |  | Explicit database-wide index name. |
+| [`unique?`](#arcade-custom_indexes-index-unique?){: #arcade-custom_indexes-index-unique? } | `boolean` | `false` | Enforce uniqueness. |
+| [`nulls`](#arcade-custom_indexes-index-nulls){: #arcade-custom_indexes-index-nulls } | `:skip \| :index \| :error` | `:skip` | ArcadeDB null strategy. |
+
+
+
+
+
+### Introspection
+
+Target: `AshArcadic.CustomIndex`
 
 
 ### arcade.edge
@@ -65,7 +113,7 @@ Defines an edge mapping from this vertex to a destination resource.
 | [`label`](#arcade-edge-label){: #arcade-edge-label .spark-required} | `atom` |  | Edge label in the graph (a valid ArcadeDB identifier, given as a non-boolean atom). |
 | [`destination`](#arcade-edge-destination){: #arcade-edge-destination .spark-required} | `atom` |  | Destination resource module (single-attribute PK). |
 | [`direction`](#arcade-edge-direction){: #arcade-edge-direction } | `:outgoing \| :incoming \| :both` | `:outgoing` | Edge direction. |
-| [`properties`](#arcade-edge-properties){: #arcade-edge-properties } | `list(atom)` | `[]` | Edge property keys, set from same-named declared action arguments. |
+| [`properties`](#arcade-edge-properties){: #arcade-edge-properties } | `list(atom \| {atom, atom \| {:array, atom}})` | `[]` | Edge properties from same-named arguments. Codegen requires name/type pairs. |
 | [`identity`](#arcade-edge-identity){: #arcade-edge-identity } | `list(atom)` | `[]` | Edge property keys that join the endpoints and label in the MERGE identity. |
 | [`multiple?`](#arcade-edge-multiple?){: #arcade-edge-multiple? } | `boolean` | `false` | false → idempotent MERGE (one edge per endpoint pair, label and identity); true → CREATE (parallel edges). |
 

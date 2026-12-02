@@ -6,6 +6,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateEdge do
   @moduledoc false
   use Spark.Dsl.Verifier
 
+  alias AshArcadic.Edge
   alias AshArcadic.Identifier
   alias Spark.Dsl.Entity
   alias Spark.Dsl.Verifier
@@ -35,7 +36,10 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateEdge do
   end
 
   defp validate(edge) do
-    if Enum.all?([edge.label | edge.properties], &Identifier.valid?/1) do
+    properties = Edge.property_names(edge)
+
+    if Enum.uniq(properties) == properties and
+         Enum.all?([edge.label | properties], &Identifier.valid?/1) do
       validate_identity(edge)
     else
       {:error,
@@ -47,8 +51,10 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateEdge do
   defp validate_identity(%{identity: []}), do: :ok
 
   defp validate_identity(edge) do
+    properties = Edge.property_names(edge)
+
     if not edge.multiple? and Enum.uniq(edge.identity) == edge.identity and
-         Enum.all?(edge.identity, &(&1 in edge.properties)) do
+         Enum.all?(edge.identity, &(&1 in properties)) do
       :ok
     else
       {:error,

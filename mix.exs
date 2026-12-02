@@ -40,7 +40,7 @@ defmodule AshArcadic.MixProject do
   end
 
   def application do
-    [extra_applications: [:logger]]
+    [extra_applications: [:crypto, :logger]]
   end
 
   defp elixirc_paths(:test), do: ["lib", "test/support"]
@@ -54,7 +54,7 @@ defmodule AshArcadic.MixProject do
       {:ash, ">= 3.38.1 and < 4.0.0-0"},
       {:spark, ">= 2.3.3 and < 3.0.0-0"},
       {:splode, "~> 0.3"},
-      {:arcadic, ">= 2.1.0 and < 4.0.0-0"},
+      {:arcadic, "~> 3.0"},
       # The CDC transport for the optional `AshArcadic.Replicant.*` sink. `optional: true`
       # so non-CDC hosts don't pull it (nor its Postgrex replication deps); a host that
       # uses the sink adds `replicant` to its own deps.
@@ -125,6 +125,7 @@ defmodule AshArcadic.MixProject do
         "Data layer": [AshArcadic, AshArcadic.DataLayer, AshArcadic.Client],
         Introspection: [AshArcadic.DataLayer.Info, AshArcadic.Replicant.Info],
         Declarations: [
+          AshArcadic.CustomIndex,
           AshArcadic.Edge,
           AshArcadic.VectorIndex,
           AshArcadic.SparseVectorIndex,
@@ -163,6 +164,7 @@ defmodule AshArcadic.MixProject do
         "documentation/topics/replication/cdc.md",
         "documentation/topics/operations/telemetry.md",
         "documentation/topics/about-ash-arcadic/compatibility.md",
+        "documentation/how-to/generate-migrations.md",
         "documentation/how-to/troubleshooting.md",
         "documentation/how-to/performance.md",
         "documentation/how-to/upgrading.md",

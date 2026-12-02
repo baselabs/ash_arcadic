@@ -37,6 +37,19 @@ defmodule AshArcadic.DataLayer.Info do
   @spec tenant_database(dsl_or_resource()) :: {module(), atom(), list()} | nil
   def tenant_database(resource), do: Extension.get_opt(resource, [:arcade], :tenant_database, nil)
 
+  @doc "Whether schema generation manages this resource."
+  @spec migrate?(dsl_or_resource()) :: boolean()
+  def migrate?(resource), do: Extension.get_opt(resource, [:arcade], :migrate?, true)
+
+  @doc "Identity indexes managed outside schema generation."
+  @spec skip_unique_indexes(dsl_or_resource()) :: [atom()]
+  def skip_unique_indexes(resource),
+    do: Extension.get_opt(resource, [:arcade], :skip_unique_indexes, [])
+
+  @doc "Additional indexes declared for schema generation."
+  @spec custom_indexes(dsl_or_resource()) :: [AshArcadic.CustomIndex.t()]
+  def custom_indexes(resource), do: Extension.get_entities(resource, [:arcade, :custom_indexes])
+
   @spec edges(dsl_or_resource()) :: [AshArcadic.Edge.t()]
   def edges(resource) do
     resource

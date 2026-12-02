@@ -37,6 +37,27 @@ defmodule AshArcadic.DataLayer do
   alias AshArcadic.Transaction
   alias Ecto.Schema.Metadata
 
+  @custom_index_entity %Spark.Dsl.Entity{
+    name: :index,
+    describe: "Declares an additional ArcadeDB index on stored attributes.",
+    args: [:fields],
+    target: AshArcadic.CustomIndex,
+    schema: [
+      fields: [
+        type: {:list, :atom},
+        required: true,
+        doc: "Stored attributes in index order."
+      ],
+      name: [type: :atom, doc: "Explicit database-wide index name."],
+      unique?: [type: :boolean, default: false, doc: "Enforce uniqueness."],
+      nulls: [
+        type: {:one_of, [:skip, :index, :error]},
+        default: :skip,
+        doc: "ArcadeDB null strategy."
+      ]
+    ]
+  }
+
   @edge_entity %Spark.Dsl.Entity{
     name: :edge,
     describe: "Defines an edge mapping from this vertex to a destination resource.",
@@ -65,9 +86,11 @@ defmodule AshArcadic.DataLayer do
         doc: "Destination resource module (single-attribute PK)."
       ],
       properties: [
-        type: {:list, :atom},
+        type:
+          {:list,
+           {:or, [:atom, {:tuple, [:atom, {:or, [:atom, {:tuple, [{:in, [:array]}, :atom]}]}]}]}},
         default: [],
-        doc: "Edge property keys, set from same-named declared action arguments."
+        doc: "Edge properties from same-named arguments. Codegen requires name/type pairs."
       ],
       identity: [
         type: {:list, :atom},
@@ -191,11 +214,28 @@ defmodule AshArcadic.DataLayer do
         doc:
           "Sensitive attributes must use binary storage or appear in `skip`. The application encrypts stored values."
       ],
+      migrate?: [
+        type: :boolean,
+        default: true,
+        doc: "Include this resource in schema generation and migration target discovery."
+      ],
+      skip_unique_indexes: [
+        type: {:list, :atom},
+        default: [],
+        doc: "Identity names whose unique indexes are managed outside codegen."
+      ],
       tenant_database: [
         type: :mfa,
         doc:
           "MFA applied as `apply(m, f, [tenant | a])` returning the ArcadeDB database name for a `:context` tenant. Defaults to encoding the tenant string."
       ]
+    ],
+    sections: [
+      %Spark.Dsl.Section{
+        name: :custom_indexes,
+        describe: "Additional indexes managed by schema codegen.",
+        entities: [@custom_index_entity]
+      }
     ],
     entities: [
       @edge_entity,
@@ -206,6 +246,7 @@ defmodule AshArcadic.DataLayer do
   }
 
   @behaviour Ash.DataLayer
+  @behaviour Ash.Extension
 
   use Spark.Dsl.Extension,
     sections: [@arcade],
@@ -226,6 +267,21 @@ defmodule AshArcadic.DataLayer do
       AshArcadic.DataLayer.Verifiers.ValidateFullTextIndex,
       AshArcadic.DataLayer.Verifiers.ValidateSearchIndexNames
     ]
+
+  @impl Ash.Extension
+  defdelegate codegen(argv), to: Mix.Tasks.AshArcadic.GenerateMigrations, as: :run
+
+  @impl Ash.Extension
+  defdelegate migrate(argv), to: Mix.Tasks.AshArcadic.Migrate, as: :run
+
+  @impl Ash.Extension
+  defdelegate rollback(argv), to: Mix.Tasks.AshArcadic.Rollback, as: :run
+
+  @impl Ash.Extension
+  defdelegate setup(argv), to: Mix.Tasks.AshArcadic.Create, as: :run
+
+  @impl Ash.Extension
+  defdelegate tear_down(argv), to: Mix.Tasks.AshArcadic.Drop, as: :run
 
   # === Capability matrix (read + write + query-building) ===
   # :transact is TRUE — the session-backed transaction callbacks land below.

@@ -15,6 +15,7 @@ defmodule AshArcadic.Changes.EdgeCypher do
 
   alias AshArcadic.Cast
   alias AshArcadic.DataLayer.Info
+  alias AshArcadic.Edge
   alias AshArcadic.Identifier
   alias AshArcadic.Multitenancy
 
@@ -163,7 +164,8 @@ defmodule AshArcadic.Changes.EdgeCypher do
     arg_types = argument_types(changeset)
     sensitive = Info.sensitive(changeset.resource)
 
-    edge.properties
+    edge
+    |> Edge.property_names()
     |> Enum.map(fn key -> {key, Ash.Changeset.get_argument(changeset, key)} end)
     |> Enum.reject(fn {_key, value} -> is_nil(value) end)
     |> Enum.reduce_while({:ok, %{}}, fn {key, value}, {:ok, acc} ->

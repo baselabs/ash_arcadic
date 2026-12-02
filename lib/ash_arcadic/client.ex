@@ -24,5 +24,22 @@ defmodule AshArcadic.Client do
   @doc "Declare the transport common to all routes, when it is known."
   @callback transport() :: module()
 
-  @optional_callbacks conn: 0, conn: 1, transport: 0
+  @doc "Whether schema tasks may create and drop the client's target databases."
+  @callback owned_databases?() :: boolean()
+
+  @doc """
+  Supply a SQL-capable schema connection for a route. Schema requests use a context of
+  `%{schema_admin: true}`. The shared route has a nil tenant.
+  """
+  @callback admin_conns(routing_context()) :: Arcadic.Conn.t()
+
+  @doc "Return the tenant inventory for the client's context database stream."
+  @callback all_tenants() :: [String.t() | integer() | struct()]
+
+  @optional_callbacks conn: 0,
+                      conn: 1,
+                      transport: 0,
+                      owned_databases?: 0,
+                      admin_conns: 1,
+                      all_tenants: 0
 end

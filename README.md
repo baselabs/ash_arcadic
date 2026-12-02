@@ -101,6 +101,7 @@ Ash.read!(MyApp.Document)
 
 ## How-to
 
+- [Generate and run migrations](documentation/how-to/generate-migrations.md)
 - [Troubleshoot an operation](documentation/how-to/troubleshooting.md)
 - [Tune storage and indexing](documentation/how-to/performance.md)
 - [Upgrade AshArcadic](documentation/how-to/upgrading.md)

@@ -13,6 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Generate deterministic ArcadeDB migrations and chained schema snapshots from Ash resources.
+- Apply and reverse shared-database migrations through Ash's generic Mix tasks.
+
+### Changed
+
+- Require `arcadic` 3.0 or later in the 3.x series for schema migrations.
+
 ## [3.1.0] - 2026-12-02
 
 ### Added

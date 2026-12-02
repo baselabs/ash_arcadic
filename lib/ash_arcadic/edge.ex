@@ -30,8 +30,16 @@ defmodule AshArcadic.Edge do
           label: atom(),
           direction: :outgoing | :incoming | :both,
           destination: module(),
-          properties: [atom()],
+          properties: [atom() | {atom(), atom() | {:array, atom()}}],
           identity: [atom()],
           multiple?: boolean()
         }
+
+  @doc false
+  def property_names(%__MODULE__{properties: properties}) do
+    Enum.map(properties, fn
+      {name, _type} -> name
+      name -> name
+    end)
+  end
 end
