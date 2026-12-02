@@ -24,9 +24,8 @@ defmodule AshArcadic.Schema.Migration do
 
   @doc "Execute a schema plan after any supplied prerequisite steps succeed in order."
   def execute(conn, operations, prerequisites \\ []) do
-    with :ok <- each(prerequisites, & &1.(conn)) do
-      each(operations, &execute_operation(conn, &1)) |> redact()
-    else
+    case each(prerequisites, & &1.(conn)) do
+      :ok -> each(operations, &execute_operation(conn, &1)) |> redact()
       {:error, %TransportError{}} = error -> redact(error)
       {:error, _} = error -> error
     end
