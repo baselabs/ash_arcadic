@@ -72,7 +72,11 @@ defmodule AshArcadic.Schema.Target do
     end
 
     resolved = Enum.map(targets, &resolve!/1)
+    ensure_distinct!(resolved)
+    resolved
+  end
 
+  defp ensure_distinct!(resolved) do
     Enum.reduce(resolved, MapSet.new(), fn target, seen ->
       keys = physical_keys(target.conn)
 
@@ -82,8 +86,6 @@ defmodule AshArcadic.Schema.Target do
         Mix.raise("Multiple schema targets resolve to the same physical database.")
       end
     end)
-
-    resolved
   end
 
   defp resolve!(%__MODULE__{client: client, database: database} = target) do

@@ -111,29 +111,48 @@ defmodule AshArcadic.Schema.Snapshot do
         do: identity.keys,
         else: Enum.uniq(identity.keys ++ [tenant])
 
-    cond do
-      identity.where ->
-        identity_error!(ordinal, "has a filter")
-
-      identity.all_tenants? == true and ResourceInfo.multitenancy_strategy(resource) == :context ->
-        identity_error!(ordinal, "requires uniqueness across context databases")
-
-      keys == [] or Enum.any?(keys, &(not Info.stored_field?(resource, &1))) ->
-        identity_error!(ordinal, "includes a calculated or non-stored key")
-
-      not identity.nils_distinct? and nullable?(resource, keys) ->
-        identity_error!(ordinal, "requires equal nulls on a nullable key")
-
-      true ->
+    case identity_refusal(resource, identity, keys) do
+      nil ->
         fields = physical_fields!(resource, keys)
         nulls = if identity.nils_distinct?, do: "SKIP", else: "ERROR"
         index(label, fields, "UNIQUE", nulls)
+
+      reason ->
+        identity_error!(ordinal, reason)
+    end
+  end
+
+  defp identity_refusal(resource, identity, keys) do
+    cond do
+      identity.where ->
+        "has a filter"
+
+      cross_database?(resource, identity) ->
+        "requires uniqueness across context databases"
+
+      not stored_keys?(resource, keys) ->
+        "includes a calculated or non-stored key"
+
+      equal_nulls_on_nullable?(resource, identity, keys) ->
+        "requires equal nulls on a nullable key"
+
+      true ->
+        nil
     end
   end
 
   defp identity_error!(ordinal, reason) do
     Mix.raise("Identity ##{ordinal} #{reason}. Use skip_unique_indexes to manage it separately.")
   end
+
+  defp cross_database?(resource, identity),
+    do: identity.all_tenants? == true and ResourceInfo.multitenancy_strategy(resource) == :context
+
+  defp stored_keys?(_resource, []), do: false
+  defp stored_keys?(resource, keys), do: Enum.all?(keys, &Info.stored_field?(resource, &1))
+
+  defp equal_nulls_on_nullable?(resource, identity, keys),
+    do: not identity.nils_distinct? and nullable?(resource, keys)
 
   defp nullable?(resource, keys),
     do: Enum.any?(keys, &ResourceInfo.attribute(resource, &1).allow_nil?)

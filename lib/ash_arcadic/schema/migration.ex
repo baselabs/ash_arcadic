@@ -127,24 +127,25 @@ defmodule AshArcadic.Schema.Migration do
   defp fields(index), do: List.flatten(index["properties"] || [])
 
   defp match_index(existing, label, index) do
-    {kind, unique?} =
-      case index["kind"] do
-        "UNIQUE" -> {"LSM_TREE", true}
-        "NOTUNIQUE" -> {"LSM_TREE", false}
-        kind -> {kind, false}
-      end
-
+    {kind, unique?} = index_kind(index["kind"])
     nulls = index["nulls"]
 
-    if existing["typeName"] == label and existing["name"] == index["name"] and
-         existing["indexType"] == kind and existing["unique"] == unique? and
-         existing["valid"] == true and fields(existing) == index["fields"] and
-         (is_nil(nulls) or existing["nullStrategy"] == nulls) do
-      :ok
-    else
-      {:error, :schema_index_mismatch}
-    end
+    checks = [
+      existing["typeName"] == label,
+      existing["name"] == index["name"],
+      existing["indexType"] == kind,
+      existing["unique"] == unique?,
+      existing["valid"] == true,
+      fields(existing) == index["fields"],
+      is_nil(nulls) or existing["nullStrategy"] == nulls
+    ]
+
+    if Enum.all?(checks), do: :ok, else: {:error, :schema_index_mismatch}
   end
+
+  defp index_kind("UNIQUE"), do: {"LSM_TREE", true}
+  defp index_kind("NOTUNIQUE"), do: {"LSM_TREE", false}
+  defp index_kind(kind), do: {kind, false}
 
   defp check_duplicates(conn, label, fields) do
     columns = Enum.map_join(fields, ", ", &index_field/1)
