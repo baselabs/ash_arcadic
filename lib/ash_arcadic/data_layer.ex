@@ -29,6 +29,7 @@ defmodule AshArcadic.DataLayer do
   alias AshArcadic.Errors.UnsupportedFilter
   alias AshArcadic.Errors.UpdateFailed
   alias AshArcadic.Functions.{ILike, Like}
+  alias AshArcadic.Identifier
   alias AshArcadic.Query.Combination
   alias AshArcadic.Query.Expression
   alias AshArcadic.Query.Filter
