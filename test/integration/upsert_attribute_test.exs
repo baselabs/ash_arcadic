@@ -69,7 +69,9 @@ defmodule AshArcadic.Integration.UpsertAttributeTest do
   test "create and upsert reject a reused identity with a fresh primary key" do
     attrs = %{series: "identity-series", sequence: 1, title: "identity-title"}
     opts = [domain: SchemaHistory.Domain, tenant: "identity-tenant"]
-    assert {:ok, _} = Ash.create(SchemaHistory.Entry, attrs, opts)
+
+    seed = Ash.Changeset.for_create(SchemaHistory.Entry, :create, attrs, opts)
+    assert {:ok, _} = Ash.create(seed)
 
     for action <- [:create, :upsert] do
       changeset =
@@ -78,7 +80,8 @@ defmodule AshArcadic.Integration.UpsertAttributeTest do
       assert_unique_error(Ash.create(changeset))
     end
 
-    assert [%{sequence: 1}] = Ash.read!(SchemaHistory.Entry, opts)
+    query = Ash.Query.for_read(SchemaHistory.Entry, :read, %{}, opts)
+    assert [%{sequence: 1}] = Ash.read!(query)
   end
 
   test "a key taken after an insert is staged returns a uniqueness error at commit", %{
