@@ -171,6 +171,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
         %{up: operations} = Plan.build(%{}, Snapshot.build(target), false)
 
         on_exit(fn ->
+          Arcadic.command!(admin, "DELETE FROM ReplicantSinkMirror", %{}, language: "sql")
           Arcadic.command!(admin, "DROP TYPE ReplicantSinkMirror IF EXISTS", %{}, language: "sql")
         end)
 
