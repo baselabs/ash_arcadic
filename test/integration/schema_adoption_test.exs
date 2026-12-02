@@ -123,6 +123,11 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
   end
 
   test "unique indexes with NULL_STRATEGY SKIP exempt only all-null keys", %{admin: conn} do
+    on_exit(fn ->
+      sql!(conn, "DELETE FROM IdentityNullProbe")
+      sql!(conn, "DROP TYPE IdentityNullProbe IF EXISTS")
+    end)
+
     sql!(conn, "CREATE VERTEX TYPE IdentityNullProbe")
     sql!(conn, "CREATE PROPERTY IdentityNullProbe.first_key STRING")
     sql!(conn, "CREATE PROPERTY IdentityNullProbe.second_key STRING")
@@ -372,10 +377,12 @@ defmodule AshArcadic.Integration.SchemaAdoptionTest do
   end
 
   defp create_nullable_entry do
-    Ash.create(SchemaHistory.NullableEntry, %{},
+    SchemaHistory.NullableEntry
+    |> Ash.Changeset.for_create(:create, %{},
       domain: SchemaHistory.NullableDomain,
       tenant: "same-tenant"
     )
+    |> Ash.create()
   end
 
   defp entry_index_names(conn) do
