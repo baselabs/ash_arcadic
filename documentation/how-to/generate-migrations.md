@@ -6,10 +6,13 @@ SPDX-License-Identifier: MIT
 
 # Generate and run ArcadeDB migrations
 
-Use Ash's Mix tasks to generate, apply, adopt, and verify the ArcadeDB schema declared
-by your resources. A stream groups shared resources by client and database. A resource
-without a `database` uses the database returned by its client's admin connection. All
-`:context` resources on a client share one tenant stream and one `tenant_database` rule.
+Use Ash's Mix tasks to generate, apply, adopt, and verify the ArcadeDB schema
+for an application with AshArcadic resources.
+
+A migration stream groups shared resources by client and database. A resource
+without a `database` uses the database returned by its client's admin connection.
+All `:context` resources on a client share one tenant stream and one
+`tenant_database` rule.
 
 ## Generate and review a migration
 
@@ -37,10 +40,12 @@ indexes in the `custom_indexes` section. Set `migrate? false` on resources whose
 outside codegen.
 
 A source or storage-type change requires `--allow-data-change` and an authored migration.
-Review the generated population check and write both directions and the read-only reversal
-preflight. ArcadeDB 26.11.1 permits one index per ordered property list. A generated replacement
-needs a different name and field list. The migration creates and verifies the new index
-before it drops the old one.
+Review the generated population check and write both directions and the read-only
+reversal preflight.
+
+ArcadeDB permits one index per ordered property list. A generated replacement
+needs a different name and field list. The migration creates and verifies the
+new index before it drops the old one.
 
 ### Identity indexes
 
@@ -63,20 +68,8 @@ For an existing generated index, follow
 
 ### Upgrade primary-key indexes for attribute tenancy
 
-If your latest snapshot indexes the tenant discriminator alongside the primary-key fields, run
-named codegen to replace that index with the one described in
-[Attribute tenancy](../topics/resources/multitenancy.md#attribute-tenancy).
-
-```sh
-mix ash.codegen enforce_primary_keys
-mix ash.migrate
-```
-
-If migration reports `duplicate_index_keys`, use the reported type to find records that share
-the same complete primary key. Resolve the collisions according to your application's data rules,
-including any references to keys you change. Run `mix ash.migrate` again after resolving them.
-The preflight reports schema type names and leaves the legacy index in place if it finds duplicates.
-A rollback recreates and verifies the legacy index before it removes the primary-key-only index.
+Follow [Primary-key indexes](upgrading.md#primary-key-indexes) for an existing
+schema that includes the tenant discriminator in its primary-key index.
 
 ## Apply and reverse migrations
 
@@ -94,6 +87,7 @@ mix ash.rollback --to 0
 
 Implement `owned_databases?/0` and return `true` only for clients authorized to create and drop all
 their target databases. For other clients, provision the database before setup.
+
 `mix ash.tear_down` rolls back their managed schema to version zero and leaves the database in place.
 Rollback and teardown check all selected databases before the first schema change. A reversal
 that would drop a populated graph type fails this check. Dropping an owned database is refused

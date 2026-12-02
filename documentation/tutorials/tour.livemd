@@ -9,44 +9,43 @@ SPDX-License-Identifier: MIT
 # AshArcadic tour
 
 ```elixir
-# Hex install (the published packages):
 Mix.install(
   [
     {:ash_arcadic, "~> 4.1"},
-    # `replicant` is the CDC transport (Postgres logical replication → decoded
-    # transactions) for the CDC-mirror section near the end. ash_arcadic declares
-    # it `optional: true`, so a tour without that section can drop this line.
+    # Replicant is needed for the CDC mirror section.
     {:replicant, ">= 1.6.0 and < 3.0.0-0"}
   ],
-  # Ash requires an explicit string-length rule; this is the one it recommends.
   config: [ash: [default_string_length_count: :codepoints]]
 )
 ```
 
-## Start a local database server
+## Run the tour
 
-Run this notebook to create an ArcadeDB graph and work with it through Ash.
-You need a live ArcadeDB server. The notebook creates a temporary
-database and drops it in the final cell. The CDC example uses decoded
-transactions and runs without PostgreSQL.
+Use this tour to learn AshArcadic by creating and querying a graph in
+ArcadeDB. It needs a live ArcadeDB server and creates a temporary database
+for the examples. The final cell drops that database. The CDC example
+runs with decoded changes and needs no PostgreSQL server.
 
-If you need a local ArcadeDB server, start a disposable container.
+For a local server, set `ARCADEDB_IMAGE` to the `arcadedata/arcadedb` image
+tag listed in [Compatibility](../topics/about-ash-arcadic/compatibility.md).
+Set `JAVA_OPTS` in your environment with the
+`-Darcadedb.server.rootPassword` property set to your local root password,
+then start a disposable container.
 
 ```bash
-docker run --rm -d --name arcadedb-tour -p 2480:2480 \
-  -e JAVA_OPTS="-Darcadedb.server.rootPassword=playwithdata" \
-  arcadedata/arcadedb:26.11.1@sha256:22a049898f34f01c256b56a1ba95fb01d32e5e14755d3c4367415c8e55ae5035
+docker run --rm -d --name arcadedb-tour -p 127.0.0.1:2480:2480 \
+  -e JAVA_OPTS "$ARCADEDB_IMAGE"
 ```
 
-Set `ARCADEDB_URL` and `ARCADEDB_PASSWORD` in the Livebook process
-environment to connect to your own server. If you use the container
-above, the notebook defaults match it.
+Set `ARCADEDB_PASSWORD` in the Livebook process environment. The notebook
+connects as `root` and defaults `ARCADEDB_URL` to the local container's
+address. Set `ARCADEDB_URL` if your server uses a different address.
 
 ## Connect
 
 ```elixir
 url = System.get_env("ARCADEDB_URL", "http://localhost:2480")
-password = System.get_env("ARCADEDB_PASSWORD", "playwithdata")
+password = System.fetch_env!("ARCADEDB_PASSWORD")
 
 # A throwaway database for this tour (dropped in the last cell).
 db = "tour_" <> Base.encode16(:crypto.strong_rand_bytes(3), case: :lower)
@@ -54,8 +53,7 @@ db = "tour_" <> Base.encode16(:crypto.strong_rand_bytes(3), case: :lower)
 admin = Arcadic.connect(url, db, auth: {"root", password})
 :ok = Arcadic.Server.create_database!(admin, db)
 
-# The data layer asks the HOST for its connection through one small behaviour —
-# the `repo` analog. Stash the tour's database name where the client can read it.
+# Share the temporary database name with the resource client.
 Application.put_env(:ash_arcadic_tour, :database, db)
 
 defmodule Tour.ArcadicClient do
@@ -64,7 +62,7 @@ defmodule Tour.ArcadicClient do
   @impl true
   def conn do
     url = System.get_env("ARCADEDB_URL", "http://localhost:2480")
-    password = System.get_env("ARCADEDB_PASSWORD", "playwithdata")
+    password = System.fetch_env!("ARCADEDB_PASSWORD")
     db = Application.fetch_env!(:ash_arcadic_tour, :database)
     Arcadic.connect(url, db, auth: {"root", password}, timeout: 15_000)
   end
@@ -204,8 +202,7 @@ defmodule Tour.Person do
   end
 
   relationships do
-    # Graph traversal AS an Ash relationship: everyone reachable over :KNOWS
-    # within 1..2 hops — per-hop tenant-scoped (every node AND edge on the path).
+    # Traverse one or two KNOWS edges within the tenant.
     has_many :network, __MODULE__ do
       manual(
         {AshArcadic.ManualRelationships.Traverse,
@@ -338,7 +335,7 @@ page2 =
   |> Ash.Query.sort(score: :asc)
   |> Ash.read!(tenant: "org1", page: [limit: 5, after: cursor])
 
-# Or just stream the whole set — keyset batches under the hood.
+# Stream the result set in keyset batches.
 streamed =
   Tour.Doc
   |> Ash.Query.sort(score: :asc)
@@ -411,7 +408,7 @@ Ash.update!(Ash.get!(Tour.Doc, "d3", tenant: "org1"), %{
 ```
 
 ```elixir
-# Dense kNN — ranked by distance, closest first.
+# Dense results list the closest matches first.
 nearest =
   Tour.Doc
   |> Ash.Query.for_read(:semantic_search, %{query_vector: [1.0, 0.0, 0.0], k: 2})
@@ -419,7 +416,7 @@ nearest =
 
 dense = Enum.map(nearest, &{&1.id, &1.__metadata__[:vector_distance]})
 
-# Sparse (learned-sparse / BM25-style) kNN — ranked by score, higher = better.
+# Sparse results list the highest scores first.
 sparse =
   Tour.Doc
   |> Ash.Query.for_read(:sparse_search, %{query_tokens: [10], query_weights: [1.0], k: 2})
@@ -427,7 +424,7 @@ sparse =
 
 sparse_hits = Enum.map(sparse, &{&1.id, &1.__metadata__[:vector_score]})
 
-# Full-text search — use the same composite index as the hybrid arm.
+# Full-text search uses the same composite index as the hybrid arm.
 full_text =
   Tour.Doc
   |> Ash.Query.for_read(:full_text_search, %{text_query: "graph", k: 3})
@@ -435,7 +432,7 @@ full_text =
 
 full_text_hits = Enum.map(full_text, &{&1.id, &1.__metadata__[:vector_score]})
 
-# Hybrid fusion — dense + sparse + full-text arms fused (RRF) into one list.
+# Reciprocal rank fusion combines dense, sparse, and full-text results.
 hybrid =
   Tour.Doc
   |> Ash.Query.for_read(:hybrid_search, %{
@@ -520,7 +517,7 @@ defmodule Tour.MirrorDoc do
     defaults [:read, :create, :update, :destroy]
   end
 
-  # Seam-lock: forbid ordinary writes so only the sink writes (authorize?: false).
+  # Deny access through ordinary authorized actions.
   policies do
     policy always() do
       forbid_if always()
@@ -528,9 +525,7 @@ defmodule Tour.MirrorDoc do
   end
 end
 
-# The sink resolves its mirror targets from a domain's REGISTERED resources, so the mirror
-# lives in its own explicitly-registered domain (not the tour's allow_unregistered? one — an
-# unregistered domain yields an empty resolver index, which fails closed :empty_index).
+# The sink resolves its mirror targets from the resources registered in its domains.
 defmodule Tour.MirrorDomain do
   use Ash.Domain, validate_config_inclusion?: false
 
@@ -540,8 +535,8 @@ defmodule Tour.MirrorDomain do
 end
 ```
 
-Register the mirror and its checkpoint in the same database, then
-define the sink for a replication slot.
+Define a checkpoint resource in the mirror's database and a sink for the
+replication slot.
 
 ```elixir
 defmodule Tour.ReplicantCheckpoint do
@@ -569,16 +564,16 @@ txn = %Replicant.Transaction{
       op: :insert,
       schema: "public",
       table: "docs",
-      record: %{"id" => "d1", "org" => "acme", "title" => "hello"}
+      record: %{"id" => "d1", "org" => "org1", "title" => "hello"}
     }
   ]
 }
 
 {:ok, 10} = Tour.ReplicantSink.handle_transaction(txn)
 
-# The mirrored vertex (peek past the seam-lock with authorize?: false).
+# Inspect the mirrored vertex from trusted notebook code.
 Tour.MirrorDoc
-|> Ash.read!(tenant: "acme", authorize?: false)
+|> Ash.read!(tenant: "org1", authorize?: false)
 |> Enum.map(&{&1.id, &1.org, &1.title})
 ```
 
@@ -592,9 +587,9 @@ Deliver LSN 10 again. The checkpoint stays at 10 and the vertex count
 stays the same.
 
 ```elixir
-before = Tour.MirrorDoc |> Ash.count!(tenant: "acme", authorize?: false)
+before = Tour.MirrorDoc |> Ash.count!(tenant: "org1", authorize?: false)
 {:ok, 10} = Tour.ReplicantSink.handle_transaction(txn)
-after_replay = Tour.MirrorDoc |> Ash.count!(tenant: "acme", authorize?: false)
+after_replay = Tour.MirrorDoc |> Ash.count!(tenant: "org1", authorize?: false)
 %{replay: :no_op, count_before: before, count_after: after_replay}
 ```
 
@@ -608,23 +603,26 @@ txn2 = %Replicant.Transaction{
       op: :update,
       schema: "public",
       table: "docs",
-      record: %{"id" => "d1", "org" => "acme", "title" => "hello (v2)"},
-      old_record: %{"id" => "d1", "org" => "acme"}
+      record: %{"id" => "d1", "org" => "org1", "title" => "updated title"},
+      old_record: %{"id" => "d1", "org" => "org1"}
     }
   ]
 }
 
 {:ok, 11} = Tour.ReplicantSink.handle_transaction(txn2)
 
-titles = Tour.MirrorDoc |> Ash.read!(tenant: "acme", authorize?: false) |> Enum.map(&{&1.id, &1.title})
+titles = Tour.MirrorDoc |> Ash.read!(tenant: "org1", authorize?: false) |> Enum.map(&{&1.id, &1.title})
 %{titles: titles, watermark: Tour.ReplicantSink.checkpoint()}
 ```
 
 ## Cleanup
 
 ```elixir
-Arcadic.Server.drop_database(admin, db)
+:ok = Arcadic.Server.drop_database(admin, db)
 ```
+
+If you started the local container for the tour, run `docker stop arcadedb-tour`
+to stop and remove it.
 
 ## Where next
 

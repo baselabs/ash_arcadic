@@ -87,12 +87,12 @@ AshArcadic translates the same supported expressions to Cypher for filters
 and sorts. Use stored, non-sensitive attributes from the current resource.
 
 Supported expressions include arithmetic, concatenation, comparisons,
-`and`/`or`/`not`, `if`/`cond`, `is_nil`, `string_downcase`,
-`string_length`, `length`, `string_trim`, one-argument `round`, and
-the literal-text match functions above. Filters and sorts pushed to Cypher
-can also use `like` and `ilike` with literal patterns. Expressions over related
-attributes are rejected. Respect field policies when making a derived value
-filterable.
+`and`/`or`/`not`, `if`/`cond`, `is_nil`, `string_downcase`, `string_length`,
+`length`, `string_trim`, and one-argument `round`. Cypher filters and sorts
+also support the text match functions in [Filter and sort](#filter-and-sort).
+
+Expressions can reference attributes of the current resource. Respect field
+policies when making a derived value filterable.
 
 Use the natural declared type for the expression. Loading casts the
 calculated value, while pushed filters and sorts evaluate the Cypher

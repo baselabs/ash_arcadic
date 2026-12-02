@@ -5,8 +5,8 @@
 defmodule AshArcadic.Replicant do
   @moduledoc """
   Declares an AshArcadic resource as a PostgreSQL change data capture mirror.
-
-  Add the extension to a graph resource and name the source table.
+  If you configure a mirror, add this extension to the graph resource and name
+  its source table.
 
       use Ash.Resource,
         domain: MyApp.Domain,

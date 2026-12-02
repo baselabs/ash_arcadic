@@ -48,17 +48,17 @@ Separate autocommit bulk statements can run concurrently with
 `transaction: false` and `max_concurrency`. Contended autocommit statements
 retry on write conflicts below the action hooks. Configure total
 client attempts with `config :ash_arcadic, :write_conflict_retries, 5`.
-Use `1` to disable the client retry layer. Bulk sessions using
-`transaction: :batch` can conflict at commit, where the statement retry
-cannot help. Inspect the bulk result status and error count.
+Use `1` to disable the client retry layer.
+
+Bulk sessions using `transaction: :batch` can conflict at commit, where
+statement retries cannot help. Inspect the bulk result status and error count.
 
 ## Connection and session scope
 
 Keep a transaction in its calling process. Its first write or locking
 read opens the session. Same-route reads can see uncommitted writes.
-Reads on another route use their own connections. A different database
-or connection route rejects a write with `:cross_database_transaction`
-or `:cross_route_transaction`. Propagate the error to roll back.
+Reads on another route use their own connections. Writes against a
+different database or route fail. Propagate the error to roll back.
 
 ## Locking reads
 

@@ -105,12 +105,14 @@ defmodule AshArcadic.MixProject do
       extras: extras(),
       skip_undefined_reference_warnings_on: ["CHANGELOG.md"],
       groups_for_extras: [
+        Home: ["README.md"],
         Tutorials: ~r"documentation/tutorials/",
         Resources: ~r"documentation/topics/resources/",
         Queries: ~r"documentation/topics/queries/",
         Replication: ~r"documentation/topics/replication/",
         "How-to": ~r"documentation/how-to/",
-        Reference: ~r"documentation/(dsls|topics/operations)/",
+        Operations: ~r"documentation/topics/operations/",
+        Reference: ~r"documentation/dsls/",
         "About AshArcadic": [
           "documentation/topics/about-ash-arcadic/compatibility.md",
           "CHANGELOG.md",
@@ -137,7 +139,8 @@ defmodule AshArcadic.MixProject do
           AshArcadic.ManualRelationships.Traverse,
           AshArcadic.Preparations.VectorSearch,
           AshArcadic.StoredValueBackfill,
-          AshArcadic.Schema
+          AshArcadic.Schema,
+          AshArcadic.Schema.Migration
         ],
         Replication: [
           AshArcadic.Replicant,
@@ -145,7 +148,8 @@ defmodule AshArcadic.MixProject do
           AshArcadic.ReplicantSink,
           AshArcadic.Replicant.Pipeline
         ],
-        Errors: ~r"^AshArcadic\.(Errors\.|Replicant\.Error$)"
+        Errors: ~r"^AshArcadic\.(Errors\.|Replicant\.Error$)",
+        "Mix tasks": ~r"^Mix\.Tasks\.AshArcadic\."
       ]
     ]
   end

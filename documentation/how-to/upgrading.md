@@ -6,16 +6,31 @@ SPDX-License-Identifier: MIT
 
 # Upgrade AshArcadic
 
-Use this guide to migrate an existing graph and application before upgrading
-AshArcadic. Review the steps for any older storage or action forms the
-application still uses. See [Compatibility](../topics/about-ash-arcadic/compatibility.md)
-for dependency constraints and the [changelog](../../CHANGELOG.md) for releases.
+Use this guide to upgrade a deployed AshArcadic application and migrate
+any older storage or action forms it uses. See
+[Compatibility](../topics/about-ash-arcadic/compatibility.md) for dependency
+constraints and the [changelog](../../CHANGELOG.md) for release history.
 
 ## Primary-key indexes
 
-If your generated schema includes the tenant discriminator in a primary-key
-index, follow [Upgrade primary-key indexes](generate-migrations.md#upgrade-primary-key-indexes-for-attribute-tenancy)
-before deploying the updated application.
+If your latest snapshot includes the tenant discriminator in a primary-key
+index, generate a replacement before deploying the updated application. See
+[Attribute tenancy](../topics/resources/multitenancy.md#attribute-tenancy) for
+the current index shape.
+
+```sh
+mix ash.codegen enforce_primary_keys
+mix ash.migrate
+```
+
+If migration reports `duplicate_index_keys`, use the reported type to find rows
+that share the same complete primary key. Resolve collisions according to
+your application's data rules, including any references to changed keys.
+Run `mix ash.migrate` again.
+
+The preflight reports schema type names and leaves the old index in place if
+it finds duplicates. Rollback recreates and verifies that index before
+removing the primary-key-only index.
 
 ## Identity indexes
 
@@ -39,39 +54,42 @@ rolling back.
 
 ## Attribute sources
 
-If you upgrade from 2.x and declare any attribute sources, migrate the graph
-properties to the declared sources. See [Resource and property names](../topics/resources/resources.md#resource-and-property-names).
+If the graph stores a property under its Ash attribute name and the attribute
+declares a different source, migrate the property to that source. See
+[Resource and property names](../topics/resources/resources.md#resource-and-property-names).
 
-Before upgrading a graph with renamed sources, pause reads and writes and take a
-consistent backup. For every affected vertex type in every database, migrate the
-old property to its declared source. Include properties used as primary keys,
-identities, relationship keys, and tenant discriminators. Migrate the discriminator
-stamps on edges created by AshArcadic as well. Check for conflicting values under
-the destination property name before copying. Recreate constraints and indexes,
-including vector and full-text indexes, over the new properties and update any raw
-Cypher or host migrations that reference them. Verify the migrated graph, then
-deploy the updated application and resume traffic.
+1. Pause reads and writes and take a consistent backup.
+2. For each affected vertex type in every database, check the destination
+   property for conflicting values and copy the old property to the
+   declared source. Include primary keys, identities, relationship keys, tenant
+   discriminators, and discriminator stamps on AshArcadic edges.
+3. Recreate constraints and indexes, including vector and full-text indexes,
+   over the new properties. Update any raw Cypher or host migrations that
+   reference the properties.
+4. Verify the migrated graph, deploy the updated application, and resume traffic.
 
 ## Backend errors
 
-Handle `AshArcadic.Errors.BackendFailed` under `Ash.Error.Unknown` for operational
-failures that previously appeared under `Ash.Error.Invalid`. Malformed stored
-values are reported through the action's error result.
+Update error handlers that expect operational failures under `Ash.Error.Invalid`.
+See [Backend failures](troubleshooting.md#backend-failures) for the current
+error classes.
 
 ## Context tenants
 
-A resource with `:context` multitenancy rejects a `nil` or empty tenant before it
-calls `tenant_database`. Reads and query-scoped writes return Ash's tenant-required
-error instead of reaching the database. Set a tenant on every such action.
+Set a tenant on every operation against a context-tenanted resource. See
+[Context tenancy](../topics/resources/multitenancy.md#context-tenancy) for
+how the resource resolves its database.
 
 ## Option validation
 
 Vector search preparations, edge changes, traversal relationships, and the CDC
 sink check their named options. Fix misspelled keys and pass values of the declared
 types. Resolve duplicate edge and search index declarations and validate
-resource and edge labels against the identifier rules. For each edge change, declare the edge and the destination argument named
-by `to:` on the action. A declared argument with a nil or empty value still means
-there are no destinations to change.
+resource and edge labels against the identifier rules.
+
+For each edge change, declare the edge and the destination argument named
+by `to:` on the action. See [Write edges](../topics/resources/relationships.md#write-edges)
+for how edge changes read that argument.
 
 ## Hybrid full-text index declarations
 
@@ -84,17 +102,17 @@ physical index if its properties and order match.
 
 ## Stored attribute values
 
-When migrating properties written by 1.5.0, use this table to decide which
+When migrating properties written in the legacy format, use this table to decide which
 fields need a backfill. Compare their stored properties to the current
 [stored representation](../topics/resources/resources.md#stored-values).
 NewTypes inherit these forms when they delegate the corresponding callbacks.
 
-| Type or storage class | 1.5.0 property | 2.0.0 property | Can the property alone distinguish the versions? |
+| Type or storage class | Legacy property | Current property | Can the property alone distinguish the formats? |
 |---|---|---|---|
-| Non-nil `:term` | Binary input became base64 of the raw bytes. Temporal structs became ISO strings and decimals became normal decimal strings. Other terms used their JSON representation if the transport and server accepted it, including text for non-boolean atoms. | Base64 of the Erlang external term format, regardless of the input's type. | Non-string JSON is legacy, but JSON can lose information about the original term. A string can be legacy atom text, base64 of legacy raw bytes, or a 2.0.0 external term. |
-| Arrays of `:term`, including nested arrays | JSON list, with raw JSON encoding of its leaves. Binary leaves needed to be JSON text. | Each non-nil term leaf is base64 of its Erlang external term format. | A non-string leaf rules out 2.0.0. Text can overlap, and JSON can lose the original term's shape. |
+| Non-nil `:term` | Base64 of the raw bytes for binary input, ISO strings for temporal structs, decimal strings for decimals, and JSON for other accepted values. | Base64 of the Erlang external term format for any value. | Non-string JSON indicates legacy storage and can lose the original term's shape. A string can represent a legacy atom, legacy base64 bytes, or a current external term. |
+| Arrays of `:term`, including nested arrays | JSON list with raw JSON leaves. Binary leaves require JSON text. | Each non-nil term leaf is base64 of its Erlang external term format. | Non-string leaves indicate legacy storage. Text can overlap and JSON can lose the original term's shape. |
 | Scalar `:binary` and `:url_encoded_binary` | Standard base64 of raw bytes. | Same standard base64. | Identical. These built-ins, including when used for ciphertext, need no rewrite. |
-| Arrays of `:binary` or `:url_encoded_binary`, including nested arrays | Raw text leaves in JSON lists. Bytes that could not be encoded as JSON text could not be written. | Standard base64 per binary leaf, recursively. | A non-base64 leaf rules out 2.0.0. Valid base64 can also be literal legacy text. |
+| Arrays of `:binary` or `:url_encoded_binary`, including nested arrays | Raw text leaves in JSON lists. Bytes outside JSON text cannot be stored this way. | Standard base64 per binary leaf, recursively. | A non-base64 leaf indicates legacy storage. Valid base64 can also be literal legacy text. |
 | Plain `:map` and map arrays | Canonical JSON text for a map, or per element of a one-dimensional array. Nested arrays passed through as raw JSON, which newer servers rejected if they contained maps. | Canonical JSON text per map, recursively through arrays. | A raw map differs from its encoded form. Canonical strings for unchanged maps are identical. |
 | `:map` with typed fields and `:struct` | The runtime map or the struct's Jason representation as JSON text, without embedded field dumps. A struct without an encoder could not be written. | Canonical JSON of a map with fields dumped to the Ash embedded format. For example, a `:binary` field becomes base64. | Both versions can store the same JSON text with different meanings for a typed field. |
 | `:keyword` | The non-empty keyword list contained tuples, which Jason cannot encode. An empty list could be stored as `[]`. | Canonical JSON text of a field map with embedded values. | Yes for an empty legacy list. A non-empty keyword with no stored value must be recovered from its source. |
@@ -106,8 +124,8 @@ NewTypes inherit these forms when they delegate the corresponding callbacks.
 
 Missing and null properties need no rewrite. The backfill compares every selected non-null
 property against independently known values and fails closed when that evidence is missing
-or disagrees with the live value. For example, `["YWJj"]` can represent 1.5.0 bytes
-`"YWJj"` or 2.0.0 bytes `"abc"`. Reuse the same snapshot on retries and subsequent runs.
+or disagrees with the live value. The property `["YWJj"]` can represent legacy bytes
+`"YWJj"` or current bytes `"abc"`. Reuse the same snapshot on retries and subsequent runs.
 
 1. Pause application and CDC writes. Keep a consistent backup and capture the old property
    values keyed by `elementId(n)`, which ArcadeDB returns as a RID string. Keep evidence
@@ -143,20 +161,20 @@ or disagrees with the live value. For example, `["YWJj"]` can represent 1.5.0 by
    other shapes, including custom NewTypes. For a row independently known to be current,
    supply its known current property and typed value. Return `:unknown` when evidence is
    unavailable. A dry run checks the same evidence and counts changes without writing.
-   `:source_required` means the evidence was missing or insufficient,
-   and `:source_mismatch` means the live value matched neither the supplied property nor
+
+   `:source_required` means the evidence is missing or insufficient,
+   and `:source_mismatch` means the live value matches neither the supplied property nor
    the expected current property.
 3. Run once per resource and per tenant for both `:attribute` and `:context` multitenancy.
    Omit `:tenant` for a resource without multitenancy. Use `:context` when the resource's
    client needs routing context. The tenant discriminator must keep its stored representation
-   across the upgrade. The backfill refuses to rewrite it. Each page commits independently,
-   so retry with the same snapshot if a later page fails. After verifying the counts and
-   reads through Ash, resume application and CDC writes.
+   across the upgrade. The backfill refuses to rewrite it.
+4. Retry with the same snapshot if a later page fails. Each page commits independently.
+   Verify the counts and reads through Ash, then resume application and CDC writes.
 
 ## Migrate embedded maps
 
-Graphs written by AshArcadic through 1.1 on ArcadeDB through 26.9 can
-contain map properties stored as embedded documents. They still read
+Check for map properties stored as embedded documents. They still read
 through Ash, while equality and membership filters match the canonical
 JSON representation. Read and rewrite each affected row through Ash
 before relying on these predicates.
@@ -173,11 +191,12 @@ mix compile
 ```
 
 For a CDC host, include `replicant`, `postgrex`, and `db_connection` in
-the update when changing their requirements. If the host uses Replicant directly
-with the wal2json decoder, follow
+the update when changing their requirements. AshArcadic's pipeline uses pgoutput.
+If the host uses Replicant directly with wal2json, follow
 [Replicant's decoder migration guide](https://github.com/baselabs/replicant/blob/baselabs_replicant-v2.0.0/docs/adr/0010-postgresql-server-support.md#wal2json-migration).
-AshArcadic's pipeline uses pgoutput. Hosts using Arcadic's Bolt
-transport directly should review [Arcadic's changelog](https://github.com/baselabs/arcadic/blob/main/CHANGELOG.md)
+
+Hosts using Arcadic's Bolt transport directly should review
+[Arcadic's changelog](https://github.com/baselabs/arcadic/blob/main/CHANGELOG.md)
 for its dependency and value-type changes.
 
 If the application adds CDC to an existing non-CDC build, follow

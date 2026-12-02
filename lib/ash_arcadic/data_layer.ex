@@ -4,8 +4,9 @@
 
 defmodule AshArcadic.DataLayer do
   @moduledoc """
-  Implements the Ash data layer for ArcadeDB. Use the `arcade` resource
-  section to configure connections, labels, edges, and search indexes.
+  Implements the Ash data layer for ArcadeDB. If you define Ash resources backed
+  by a graph, use the `arcade` section to configure connections, labels, edges,
+  and search indexes.
 
       use Ash.Resource, data_layer: AshArcadic.DataLayer
 

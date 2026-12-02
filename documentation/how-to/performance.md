@@ -12,9 +12,9 @@ Apply schema changes through the host application.
 
 ## Reduce write contention
 
-Create high-write vertex types with enough buckets for the expected
-concurrency. ArcadeDB supports up to 32 buckets per vertex type.
-Choose the count when creating the type, before loading data.
+Choose a bucket count for the expected write concurrency before loading
+data into a high-write vertex type. `CREATE VERTEX TYPE` accepts up to 32
+buckets for a new type.
 
 ```sql
 CREATE VERTEX TYPE Event BUCKETS 16

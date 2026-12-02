@@ -32,7 +32,7 @@ Attach `AshArcadic.Preparations.VectorSearch` to an Ash read action. For a singl
 set `index:` to its logical name. The action supplies `k` and the
 arguments for its search kind.
 
-| Kind | Arguments besides `k` | Result metadata | Optional tuning |
+| Kind | Arguments besides `k` | Result metadata | Preparation options |
 | --- | --- | --- | --- |
 | `:dense` (default) | `:query_vector` | `:vector_distance`, lowest first | `:ef_search`, `:max_distance` |
 | `:sparse` | `:query_tokens`, `:query_weights` | `:vector_score`, highest first | `:group_by`, `:group_size` |
@@ -47,16 +47,16 @@ bounds each arm and the fused result. Fusion supports `:rrf` (default),
 
 ## Search within a tenant
 
-With context tenancy, search runs inside the tenant database. With
-attribute tenancy, the data layer builds a candidate set from tenant,
-caller, and policy filters. The same set scopes every hybrid arm.
+With context tenancy, search runs inside the tenant database. The data
+layer selects candidates before ranking when a tenant, caller, or policy
+filter applies. The same candidate set scopes every hybrid arm.
 
 For a global search on an attribute-tenant resource, the Ash action or
 resource must allow a read without a tenant and the preparation must set
 `allow_global?: true`. Context tenancy has no global search target.
 
-The attribute-tenant candidate limit is `10_000` by default. Set a
-positive integer with `config :ash_arcadic, :max_vector_candidates, 10_000`.
-The data layer rejects an oversized set before ranking and never truncates
-it. See [Tune storage and indexing](../../how-to/performance.md#bound-ranked-search-candidates)
-for how to size the limit.
+The candidate limit is `10_000` by default. Set a positive integer with
+`config :ash_arcadic, :max_vector_candidates, 10_000`. Oversized sets
+fail before ranking. See
+[Tune storage and indexing](../../how-to/performance.md#bound-ranked-search-candidates)
+to size the limit.

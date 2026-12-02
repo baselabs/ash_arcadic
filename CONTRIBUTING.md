@@ -11,9 +11,8 @@ changes to AshArcadic.
 
 ## Prerequisites
 
-Use the toolchain in `.tool-versions`. The first Elixir and Erlang
-versions form the default lane. See [Compatibility](documentation/topics/about-ash-arcadic/compatibility.md)
-for the supported toolchains and database baseline.
+Use the default toolchain listed in
+[Compatibility](documentation/topics/about-ash-arcadic/compatibility.md).
 
 ## Build and test
 

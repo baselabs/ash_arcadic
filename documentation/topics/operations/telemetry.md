@@ -6,9 +6,9 @@ SPDX-License-Identifier: MIT
 
 # Telemetry events
 
-Use this reference to subscribe to AshArcadic operations and CDC events.
-Operation metadata describes the shape of work without carrying row
-values or tenant identifiers.
+Use this reference to instrument an application that runs AshArcadic
+operations or mirrors PostgreSQL changes. Event metadata contains
+operation details without row values or tenant identifiers.
 
 ## Span events
 
@@ -17,19 +17,19 @@ the prefix. Start events carry `:system_time` and `:monotonic_time` measurements
 Stop and exception events carry `:duration` and `:monotonic_time`.
 Telemetry adds exception metadata such as `:kind`, `:reason`, and `:stacktrace`.
 
-| Event name (`[:ash_arcadic, …]`) | Operation |
+| Operation segment | Operation |
 |---|---|
-| `:read` | Flat reads, reads that fold aggregates, and combination branch reads |
-| `:aggregate` | query aggregates (`count/sum/avg/min/max/first/list/exists`) |
-| `:create` | single-record create |
-| `:bulk_create` | `bulk_create/3` (incl. multi-row bulk upsert) |
-| `:upsert` | single-row `MERGE` upsert (incl. `upsert_condition` flow) |
-| `:update` | single-record update (atomics fold in) |
-| `:update_query` | query-scoped bulk update push-down (one statement) |
-| `:update_many` | heterogeneous per-record bulk update |
-| `:destroy` | single-record destroy |
-| `:destroy_query` | query-scoped bulk destroy push-down |
-| `:transaction` | `transaction/4` body |
+| `:read` | Record reads, including inline aggregates, combinations, and ranked search |
+| `:aggregate` | Query aggregates |
+| `:create` | Single-record create |
+| `:bulk_create` | Bulk create, including multi-row upserts |
+| `:upsert` | Single-record upsert, including conditional upserts |
+| `:update` | Single-record update |
+| `:update_query` | Query-scoped bulk update |
+| `:update_many` | Bulk update with per-record changes |
+| `:destroy` | Single-record destroy |
+| `:destroy_query` | Query-scoped bulk destroy |
+| `:transaction` | Transaction body |
 | `:stored_value_backfill` | `AshArcadic.StoredValueBackfill.run/3` (including dry runs) |
 | `:create_edge` | `AshArcadic.Changes.CreateEdge` |
 | `:destroy_edge` | `AshArcadic.Changes.DestroyEdge` |
@@ -39,7 +39,7 @@ Telemetry adds exception metadata such as `:kind`, `:reason`, and `:stacktrace`.
 
 | Event | Measurements | Metadata |
 |---|---|---|
-| `[:ash_arcadic, :vector, :candidate_count]` | `count` (tenant-scoped candidate `@rid`s materialized for `:attribute` vector search) | `%{}` |
+| `[:ash_arcadic, :vector, :candidate_count]` | `count` (record IDs selected for scoped ranked search) | `%{}` |
 | `[:ash_arcadic, :replicant, :transaction, :apply]` | `change_count`, `duration` | `slot`, `commit_lsn` |
 | `[:ash_arcadic, :replicant, :transaction, :skip]` | `duration` (replay-gate hit) | `slot`, `commit_lsn` |
 
@@ -53,8 +53,7 @@ passing the metadata to telemetry handlers.
 `group_count` · `matched` · `destination_count` · `depth` · `result` ·
 `kinds` · `aggregate_count` · `calculation_count` · `distinct?` ·
 `combination?` · `combination_types` · `combination_strategy` ·
-`traversal_aggregate?` · `aggregate_kinds` · `bulk_upsert?` · `vector_search?` ·
-`vector_kind`
+`traversal_aggregate?` · `aggregate_kinds` · `bulk_upsert?` · `vector_search?` · `vector_kind`
 
 ## Attach a handler
 

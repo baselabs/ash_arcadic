@@ -38,12 +38,19 @@ Declare `c:AshArcadic.Client.transport/0` for clients whose routes all use
 the same transport. See [locking reads](../queries/writes.md#locking-reads)
 for the HTTP transport declaration.
 
+For gRPC, connect with `Arcadic.Transport.Grpc` to a listener with the ArcadeDB
+gRPC plugin enabled. The [compatibility table](../about-ash-arcadic/compatibility.md)
+lists the codec dependency. See [Apply and reverse migrations](../../how-to/generate-migrations.md#apply-and-reverse-migrations)
+for schema administration transports. The client configures authentication
+and TLS.
+
 ## Stored values
 
 The data layer dumps values through their declared Ash storage types before
 encoding them. Binary values use standard base64, including binary leaves in
 nested arrays. Maps use canonical JSON text with sorted keys, so equivalent
 maps encode identically. Typed map fields use Ash's embedded representation.
+
 Use a declared binary type or encode bytes explicitly when placing non-UTF-8
 values into an untyped collection.
 

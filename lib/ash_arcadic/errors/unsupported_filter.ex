@@ -4,10 +4,8 @@
 
 defmodule AshArcadic.Errors.UnsupportedFilter do
   @moduledoc """
-  Error for a filter operation AshArcadic cannot push down to Cypher. Carries ONLY
-  the operator/function module and the referenced field name — the filtered value
-  is never captured, so neither the message nor a log line built from it leaks
-  PII/secrets (AGENTS.md Rule 4).
+  Reports a filter operation that AshArcadic cannot translate to Cypher.
+  The error includes the operator or function and the referenced field name.
   """
   use Splode.Error, fields: [:operator, :field], class: :invalid
 

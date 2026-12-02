@@ -7,8 +7,9 @@ SPDX-License-Identifier: MIT
 # AshArcadic usage rules
 
 Follow these rules when writing Ash resources, actions, or maintenance code
-against ArcadeDB. See [Compatibility](documentation/topics/about-ash-arcadic/compatibility.md)
-for toolchains, database versions, and dependency requirements.
+against ArcadeDB. Check
+[Compatibility](documentation/topics/about-ash-arcadic/compatibility.md)
+before choosing dependencies or a database version.
 
 ## Declare the resource and the client
 
@@ -16,14 +17,14 @@ Use `AshArcadic.DataLayer` and supply an implementation of
 `AshArcadic.Client` in the `arcade` block. Use Ash attribute names in
 application queries and physical property names in host-side DDL.
 
-Require `Ash.Query` before calling its filter macro. For an attribute declared
-as `attribute :title, :string, source: :display_title`, this is correct.
+Require `Ash.Query` before calling its filter macro. Given
+`attribute :title, :string, source: :display_title`, filter on `title`.
 
 ```elixir
 Ash.Query.filter(MyApp.Document, title == ^title)
 ```
 
-This is incorrect because the filter must name an Ash attribute.
+Avoid this filter because it names the stored property.
 
 ```elixir
 Ash.Query.filter(MyApp.Document, display_title == ^title)
@@ -39,13 +40,13 @@ Pass `tenant:` on tenant-scoped reads, writes, loads, and streams. Keep
 the discriminator out of `sensitive` and keep edge scoping enabled for
 attribute-tenant graph edges that carry a tenant stamp.
 
-Correct for a tenant-scoped resource:
+Use the tenant on a scoped read.
 
 ```elixir
 Ash.read!(MyApp.Document, tenant: tenant)
 ```
 
-Incorrect for the same resource:
+Avoid omitting the tenant on that resource.
 
 ```elixir
 Ash.read!(MyApp.Document)
@@ -76,7 +77,7 @@ Run ranked search through a read action with
 `AshArcadic.Preparations.VectorSearch`. See
 [Ranked search](documentation/topics/queries/ranked-search.md).
 
-Add Replicant only in an application that uses the CDC sink. Keep
+Declare Replicant directly in the application that uses the CDC sink. Keep
 mirror resources and their checkpoint in one database, deny ordinary
 writes by policy, and configure full replica identity for tenant-scoped
 source tables. See [PostgreSQL change data capture](documentation/topics/replication/cdc.md).

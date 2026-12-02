@@ -6,9 +6,10 @@ SPDX-License-Identifier: MIT
 
 # PostgreSQL change data capture
 
-Use this guide to mirror a PostgreSQL publication into an ArcadeDB graph
-through AshArcadic's optional Replicant sink. The [tour](../../tutorials/tour.livemd#cdc-mirror)
-demonstrates the graph side with decoded transactions.
+Use this guide when configuring an application that mirrors a PostgreSQL
+publication into ArcadeDB through AshArcadic's Replicant sink. The
+[tour](../../tutorials/tour.livemd#cdc-mirror) shows how the sink applies
+decoded transactions to the graph.
 
 ## Add the optional dependency
 

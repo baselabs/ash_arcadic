@@ -4,8 +4,9 @@
 
 defmodule AshArcadic.Preparations.VectorSearch do
   @moduledoc """
-  Read-action preparation for **dense** kNN, **sparse** kNN, **full-text** search,
-  and **hybrid** fusion. Attach it to a read action whose arguments carry the query data:
+  Prepares an Ash read action for dense or sparse vector search, full-text
+  search, or hybrid ranking. Declare the arguments for the search kind on the
+  read action.
 
       # dense (default kind)
       read :semantic_search do
@@ -22,14 +23,14 @@ defmodule AshArcadic.Preparations.VectorSearch do
         prepare {AshArcadic.Preparations.VectorSearch, kind: :sparse, index: :sparse_embedding}
       end
 
-      # full-text — declare full_text_index :document_text, properties: [:title, :body]
+      # The full-text preparation uses the declared :document_text index.
       read :full_text_search do
         argument :text_query, :string, allow_nil?: false, sensitive?: true
         argument :k, :integer, allow_nil?: false
         prepare {AshArcadic.Preparations.VectorSearch, kind: :fulltext, index: :document_text}
       end
 
-      # hybrid — arms name declared indexes
+      # Hybrid arms name declared indexes.
       read :hybrid_search do
         argument :query_vector, {:array, :float}, allow_nil?: false
         argument :query_tokens, {:array, :integer}, allow_nil?: false
@@ -46,26 +47,24 @@ defmodule AshArcadic.Preparations.VectorSearch do
                  fusion: :rrf}
       end
 
-  Options:
+  ## Options
 
-    * `:kind` (default `:dense`) — `:dense` | `:sparse` | `:fulltext` | `:hybrid`.
-    * `:index` (required for `:dense`/`:sparse`/`:fulltext`, atom) — the name of a
-      declared `vector_index`, `sparse_vector_index`, or `full_text_index`, respectively.
-    * `:arms` (required for `:hybrid`) — a list (len ≥ 2) of `{:dense, index}` | `{:sparse, index}`
-      | `{:fulltext, index}`. The full-text arm uses the declared index's ordered properties and
-      the caller's `:text_query` argument. `:fusion` (`:rrf` default | `:dbsf` | `:linear`),
-      `:weights`, `:group_by`, `:group_size` ride the fused output. A single `:k` argument bounds
-      every arm and the fused result.
-    * `:allow_global?` (default `false`) — permit a cross-tenant search when no tenant is resolved.
-      The Ash action must ALSO permit the no-tenant read (`multitenancy :allow_global`/`:bypass`),
-      else Ash rejects it upstream with `TenantRequired`.
-    * `:ef_search`, `:max_distance` — dense only;
-      `:group_by`, `:group_size` — sparse pass-through.
+    * Set `:kind` to `:dense` (the default), `:sparse`, `:fulltext`, or `:hybrid`.
+    * Set `:index` for a single-index search. Supply the name of the declared
+      `vector_index`, `sparse_vector_index`, or `full_text_index`.
+    * Set `:arms` for a hybrid search. Supply at least two index tuples, each
+      shaped as `{:dense, index}`, `{:sparse, index}`, or `{:fulltext, index}`.
+      Use `:fusion` (`:rrf` by default, `:dbsf`, or `:linear`), `:weights`,
+      `:group_by`, and `:group_size` to tune the fused results.
+    * Set `:allow_global?` to allow search without a tenant on an attribute-tenanted
+      resource. The default is `false`. The Ash action or resource must also
+      allow reads without a tenant.
+    * Use `:ef_search` and `:max_distance` for dense search, and `:group_by`
+      and `:group_size` for sparse search.
 
-  It reads the query arguments, resolves the declared index metadata, validates a dense vector's
-  length against the declared `dimensions`, and stashes the request onto the query context
-  (`:vector_search`), which the data layer's `set_context/3` copies onto `%AshArcadic.Query{}`.
-  Preparation and data-layer errors omit query vectors, tokens, weights, and text.
+  One `:k` argument bounds each arm and the fused result. A dense query vector
+  must match the index's declared `dimensions`. Errors omit query vectors,
+  tokens, weights, and text.
   """
   use Ash.Resource.Preparation
   alias Ash.Error.Query.InvalidArgument

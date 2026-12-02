@@ -16,12 +16,13 @@ Attribute tenancy places tenant rows in a shared database. Use the declared
 attribute name in Ash and index its physical property in ArcadeDB. Treat
 the discriminator as immutable.
 
-Generated schema indexes enforce primary-key uniqueness across the shared database
-using the stored primary-key fields. The data layer includes the discriminator in the
-upsert identity so it only matches rows in the caller's tenant. ArcadeDB rejects a create
-or upsert that would reuse another tenant's primary key. Over HTTP, Ash reports this as
-an invalid change.
-See [Upgrade primary-key indexes](../../how-to/generate-migrations.md#upgrade-primary-key-indexes-for-attribute-tenancy).
+Generated schema indexes enforce primary-key uniqueness across the shared
+database using the stored primary-key fields. The data layer includes the
+discriminator in the upsert identity so it only matches rows in the caller's
+tenant. ArcadeDB rejects a create or upsert that reuses another tenant's
+primary key. Ash reports a confirmed uniqueness violation as an invalid change.
+
+See [Upgrade primary-key indexes](../../how-to/upgrading.md#primary-key-indexes).
 See [Identity indexes](../../how-to/generate-migrations.md#identity-indexes) for how the
 discriminator affects generated indexes for declared Ash identities.
 
@@ -37,8 +38,9 @@ Context tenancy uses one ArcadeDB database per tenant. The default name
 prefixes identifier-safe tenant strings with `t_`. Other strings use lowercase
 base32 with a `g` prefix, within the database identifier length limit. Use
 `tenant_database {Module, :function, []}` to supply a different name. The
-callback receives the tenant before the supplied arguments. Provide a custom
-mapping for tenants that stringify to the same value. Return a valid
+callback receives the tenant before the supplied arguments.
+
+Provide a custom mapping for tenants that stringify to the same value. Return a valid
 ArcadeDB identifier. Derive opaque names when tenant identifiers should
 remain private from database operators.
 

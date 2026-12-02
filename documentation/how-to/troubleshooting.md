@@ -17,9 +17,10 @@ Check the connection, database, and stored representation. An invalid caller
 parameter or a uniqueness violation can appear under `Ash.Error.Invalid`.
 
 When the reason is `invalid_params`, check whether the input includes a
-non-UTF-8 binary inside an untyped collection. Use a declared binary type or
-encode the bytes explicitly. The error omits the rejected values. See
-[Stored values](../topics/resources/resources.md#stored-values).
+non-UTF-8 binary inside an untyped collection. Reads can report
+`AshArcadic.Errors.QueryFailed`. Writes can report
+`Ash.Error.Changes.InvalidChanges`. See
+[Stored values](../topics/resources/resources.md#stored-values) for encoding rules.
 
 An `already_exists` reason means ArcadeDB reported a taken name or an ambiguous
 conflict. Check the operation and its target. Confirmed unique-index violations
@@ -59,13 +60,13 @@ The limit failure uses `AshArcadic.Errors.QueryFailed`.
 ## Transactions
 
 For `AshArcadic.Errors.TransactionConflict`, retry the whole transaction.
-For `:cross_database_transaction` and `:cross_route_transaction`, check
-that all writes use the same connection route. Work in a spawned task
-does not see the original session. See [Connection and session scope](../topics/queries/writes.md#connection-and-session-scope).
+If a write reports that the transaction spans databases or connection
+routes, check the clients and databases involved. See
+[Connection and session scope](../topics/queries/writes.md#connection-and-session-scope).
 
-A `:transaction_begin_failed` reason calls for checking the connection
-and database. A `:transaction_commit_failed` reason may indicate a lost
-response. Check whether the changes took effect before retrying.
+If the error says the transaction could not begin, check the connection
+and database. For an unconfirmed commit reported as `outcome_unknown`,
+read back the affected state before retrying.
 
 ## CDC sink
 
@@ -84,9 +85,9 @@ An explicit HTTP command timeout bounds both the per-chunk receive
 wait and the whole response for each attempt. Resolve the effective
 timeout in this order.
 
-1. Use the read action's `timeout`, a `data_layer` context timeout,
-   or the write changeset's timeout as applicable. The changeset timeout
-   also applies to query-scoped bulk updates and deletes.
+1. Read requests use `context.data_layer.timeout` first, then the read
+   action's `timeout`. Writes use the changeset timeout, including
+   query-scoped bulk updates and deletes.
 2. Use `timeout` in the resource's `arcade` block.
 3. Use `timeout:` on `Arcadic.connect/3`. With no configured value,
    the HTTP client uses its 15-second per-chunk default.

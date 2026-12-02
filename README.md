@@ -13,47 +13,31 @@ SPDX-License-Identifier: MIT
 [![License: MIT](https://img.shields.io/hexpm/l/ash_arcadic.svg)](LICENSE)
 
 AshArcadic is the [Ash Framework](https://hexdocs.pm/ash) data layer for
-[ArcadeDB](https://arcadedb.com). Define Ash resources backed by an ArcadeDB
-graph and use Ash actions to read and write them.
+[ArcadeDB](https://arcadedb.com). Use it in an Elixir application to model
+graph records as Ash resources and work with them through Ash actions.
 
-- Use Ash actions for graph records, including bulk writes and upserts.
-- Load related records through graph edges and run ranked searches through read actions.
-- Scope graph operations by tenant and enforce storage rules for sensitive attributes.
-- Mirror PostgreSQL changes with the optional CDC sink, which commits its checkpoint
-  with the corresponding graph writes.
+- Bind query values as parameters and validate graph identifiers before using them in queries.
+- Scope reads, writes, and graph traversals to the declared tenant.
+- Require binary storage for sensitive attributes that the application persists.
+- Commit PostgreSQL mirror writes and their checkpoint together when using the optional CDC sink.
 
 ## Installation
 
-In a project with Igniter, run `mix igniter.install ash_arcadic` to create a client
-and configure Ash setup aliases. For manual installation, add the dependency and
-run `mix deps.get`.
+Run this in your Ash application with Igniter installed. The installer
+creates a graph client and configures Ash setup aliases.
 
-```elixir
-{:ash_arcadic, "~> 4.1"}
+```console
+mix igniter.install ash_arcadic
 ```
 
 ## Example
 
-Set `config :ash, default_string_length_count: :codepoints` if your application
-has no string-length rule. Register `MyApp.Graph` in the application's
-`:ash_domains` config. Use an existing ArcadeDB database. Set
-`ARCADEDB_URL`, `ARCADEDB_DATABASE`, `ARCADEDB_USERNAME`, and `ARCADEDB_PASSWORD`
-in the application's environment.
+Use an existing ArcadeDB database. Set `ARCADEDB_URL`, `ARCADEDB_DATABASE`,
+`ARCADEDB_USERNAME`, and `ARCADEDB_PASSWORD` in the application's
+environment. Define a resource and domain using the generated
+`MyApp.GraphClient`, replacing `MyApp` with your application's module prefix.
 
 ```elixir
-defmodule MyApp.GraphClient do
-  @behaviour AshArcadic.Client
-
-  @impl true
-  def conn do
-    Arcadic.connect(
-      System.fetch_env!("ARCADEDB_URL"),
-      System.fetch_env!("ARCADEDB_DATABASE"),
-      auth: {System.fetch_env!("ARCADEDB_USERNAME"), System.fetch_env!("ARCADEDB_PASSWORD")}
-    )
-  end
-end
-
 defmodule MyApp.Document do
   use Ash.Resource, domain: MyApp.Graph, data_layer: AshArcadic.DataLayer
 
@@ -82,6 +66,15 @@ defmodule MyApp.Graph do
 end
 ```
 
+Register `MyApp.Graph` in your application's `:ash_domains` config.
+Generate and apply the schema, then start IEx from the project directory.
+
+```console
+mix ash.codegen create_documents
+mix ash.migrate
+iex -S mix
+```
+
 ```elixir
 Ash.create!(MyApp.Document, %{title: "Field notes"})
 Ash.read!(MyApp.Document)
@@ -100,6 +93,7 @@ Ash.read!(MyApp.Document)
 - [Writes and transactions](documentation/topics/queries/writes.md)
 - [Ranked search](documentation/topics/queries/ranked-search.md)
 - [PostgreSQL change data capture](documentation/topics/replication/cdc.md)
+- [Telemetry events](documentation/topics/operations/telemetry.md)
 
 ## How-to
 
@@ -113,12 +107,10 @@ Ash.read!(MyApp.Document)
 
 - [Data layer DSL](documentation/dsls/DSL-AshArcadic.DataLayer.md)
 - [CDC resource DSL](documentation/dsls/DSL-AshArcadic.Replicant.md)
-- [Telemetry events](documentation/topics/operations/telemetry.md)
-- [Usage rules](usage-rules.md)
 
 ## Compatibility
 
-See [Compatibility](documentation/topics/about-ash-arcadic/compatibility.md) for supported toolchains, database versions, and dependency requirements.
+See [Compatibility](documentation/topics/about-ash-arcadic/compatibility.md) for supported versions.
 
 ## License
 
