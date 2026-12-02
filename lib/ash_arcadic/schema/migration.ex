@@ -127,7 +127,7 @@ defmodule AshArcadic.Schema.Migration do
   defp fields(index), do: List.flatten(index["properties"] || [])
 
   defp match_index(existing, label, index) do
-    {kind, unique?} = index_kind(index["kind"])
+    {kind, unique?} = live_index_kind(index["kind"])
     nulls = index["nulls"]
 
     checks = [
@@ -143,9 +143,9 @@ defmodule AshArcadic.Schema.Migration do
     if Enum.all?(checks), do: :ok, else: {:error, :schema_index_mismatch}
   end
 
-  defp index_kind("UNIQUE"), do: {"LSM_TREE", true}
-  defp index_kind("NOTUNIQUE"), do: {"LSM_TREE", false}
-  defp index_kind(kind), do: {kind, false}
+  defp live_index_kind("UNIQUE"), do: {"LSM_TREE", true}
+  defp live_index_kind("NOTUNIQUE"), do: {"LSM_TREE", false}
+  defp live_index_kind(kind), do: {kind, false}
 
   defp check_duplicates(conn, label, fields) do
     columns = Enum.map_join(fields, ", ", &index_field/1)
