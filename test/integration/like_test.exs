@@ -8,7 +8,9 @@ defmodule AshArcadic.Integration.LikeTest do
   require Ash.Expr
   require Ash.Query
 
+  alias Ash.Resource.Info
   alias AshArcadic.Errors.UnsupportedFilter
+  alias AshArcadic.Functions.Like
 
   defmodule Document do
     use Ash.Resource, domain: AshArcadic.Test.Domain, data_layer: AshArcadic.DataLayer
@@ -139,8 +141,8 @@ defmodule AshArcadic.Integration.LikeTest do
     assert message =~ "cannot be applied to `secret`"
     refute message =~ marker
 
-    ref = %Ash.Query.Ref{attribute: Ash.Resource.Info.attribute(Document, :secret)}
-    expr = struct(AshArcadic.Functions.Like, arguments: [ref, marker])
+    ref = %Ash.Query.Ref{attribute: Info.attribute(Document, :secret)}
+    expr = struct(Like, arguments: [ref, marker])
     query = AshArcadic.DataLayer.resource_to_query(Document, AshArcadic.Test.Domain)
 
     assert {:error, %UnsupportedFilter{field: :secret} = error} =

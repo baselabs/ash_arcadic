@@ -7,6 +7,7 @@ defmodule AshArcadic.Query.LikeTest do
 
   require Ash.Query
 
+  alias Ash.Resource.Info
   alias AshArcadic.Errors.UnsupportedFilter
   alias AshArcadic.Functions.{ILike, Like}
   alias AshArcadic.Query
@@ -16,7 +17,7 @@ defmodule AshArcadic.Query.LikeTest do
   defp query, do: %Query{resource: Basic, params: %{"param1" => "existing"}}
 
   defp ref(name) do
-    %Ash.Query.Ref{attribute: Ash.Resource.Info.attribute(Basic, name), resource: Basic}
+    %Ash.Query.Ref{attribute: Info.attribute(Basic, name), resource: Basic}
   end
 
   test "Ash resolves both predicates and the compiler binds anchored regexes" do
