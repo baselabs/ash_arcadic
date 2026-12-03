@@ -34,8 +34,6 @@ jobs:
     timeout-minutes: 5
     env:
       GATE_CLASS: edit-computable
-      # Mix commands run serially. Remove when Elixir ships the build-lock port reuse fix.
-      MIX_OS_CONCURRENCY_LOCK: "0"
     outputs:
       elixir: ${{ steps.declarations.outputs.elixir }}
       otp: ${{ steps.declarations.outputs.otp }}
@@ -85,15 +83,24 @@ jobs:
           otp-version: ${{ steps.declarations.outputs.otp }}
 
       - name: Check and fetch locked dependencies
+        env:
+          # Mix commands run serially. Remove when Elixir ships the build-lock port reuse fix.
+          MIX_OS_CONCURRENCY_LOCK: "0"
         run: mix deps.get --check-locked
 
       # Ash exports literal formatter options. This project configures no formatter plugins.
       - name: Check formatting
+        env:
+          # Mix commands run serially. Remove when Elixir ships the build-lock port reuse fix.
+          MIX_OS_CONCURRENCY_LOCK: "0"
         run: mix format --check-formatted --no-compile
 
       # Build only the lint tools and their children. Credo requires loadpaths, whose
       # default behavior would compile the rest of the dependency tree.
       - name: Run source lint and dependency audits
+        env:
+          # Mix commands run serially. Remove when Elixir ships the build-lock port reuse fix.
+          MIX_OS_CONCURRENCY_LOCK: "0"
         run: |
           mix deps.compile credo mix_audit sobelow --include-children
           mix 'do' loadpaths --no-compile --no-listeners + credo + sobelow --exit --private --no-router + audit
@@ -102,6 +109,9 @@ jobs:
         run: pipx run --spec 'reuse[charset-normalizer]==6.3.0' reuse lint -q
 
       - name: Check Hex package and notebook declarations
+        env:
+          # Mix commands run serially. Remove when Elixir ships the build-lock port reuse fix.
+          MIX_OS_CONCURRENCY_LOCK: "0"
         run: |
           steps=$(yq -o=json '.jobs."release-archives".steps' .github/workflows/ci.yml)
           release=$(jq -ce '
