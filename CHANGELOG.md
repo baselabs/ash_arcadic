@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- The `ash` requirement rises to `>= 3.39.0 and < 4.0.0-0`, so no host resolves an ash affected
+  by GHSA-82c8-2w33-xggc (`forbid_if` and `authorize_unless` runtime checks), GHSA-85xv-49qm-66hh
+  (runtime checks deciding on attributes they were not given) or GHSA-hg4m-9gg5-r5hj (atomic bulk
+  update and destroy skipping related read policies). The lock moves to ash 3.39.0.
+
 ## [4.1.0] - 2026-12-02
 
 ### Added

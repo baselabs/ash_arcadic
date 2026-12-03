@@ -15,7 +15,7 @@ Erlang/OTP, and ArcadeDB rows also identify the tested versions.
 | Elixir | `~> 1.18` | 1.18.0 declared, 1.18.3 tested | The floor runs without CDC. The default lane uses Elixir 1.20.3 and includes CDC. |
 | Erlang/OTP | OTP 27 and 29 tested | 27.3 tested | Each lane uses the OTP major paired with its Elixir build. The default lane uses 29.0.5. |
 | ArcadeDB | 26.11.1 tested | 26.11.1 qualification baseline | The integration suite and notebook use this server baseline. |
-| `ash` | `>= 3.38.1 and < 4.0.0-0` | 3.38.1 | Includes keyset and keyword input validation fixes. [GHSA-m5v6-3qwf-6w9r](https://github.com/advisories/GHSA-m5v6-3qwf-6w9r), [GHSA-rwmx-99mc-qr2x](https://github.com/advisories/GHSA-rwmx-99mc-qr2x) |
+| `ash` | `>= 3.39.0 and < 4.0.0-0` | 3.39.0 | Includes runtime policy check, keyset and keyword input validation fixes. [GHSA-82c8-2w33-xggc](https://github.com/advisories/GHSA-82c8-2w33-xggc), [GHSA-85xv-49qm-66hh](https://github.com/advisories/GHSA-85xv-49qm-66hh), [GHSA-hg4m-9gg5-r5hj](https://github.com/advisories/GHSA-hg4m-9gg5-r5hj), [GHSA-m5v6-3qwf-6w9r](https://github.com/advisories/GHSA-m5v6-3qwf-6w9r), [GHSA-rwmx-99mc-qr2x](https://github.com/advisories/GHSA-rwmx-99mc-qr2x) |
 | `arcadic` | `~> 3.1 or >= 4.0.1 and < 5.0.0-0` | 3.1.0 for Arcadic 3, 4.0.1 for Arcadic 4 | Schema fleets use migration history, rollback preflight, and guarded database drop. The Arcadic 4 floor ensures gRPC row decoding matches HTTP. |
 | `spark` | `>= 2.3.3 and < 3.0.0-0` | 2.3.3 declared, 2.7.6 through the minimum Ash release | Defines and validates the resource DSL. |
 | `splode` | `~> 0.3` | 0.3.0 | Defines structured errors. |
