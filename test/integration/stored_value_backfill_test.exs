@@ -114,7 +114,8 @@ defmodule AshArcadic.Integration.StoredValueBackfillTest do
     assert %{payload: "current"} = Ash.get!(Node, "current", tenant: tenant)
 
     after_backfill = properties(admin)
-    assert Enum.find(after_backfill, &(&1["org"] == "foreign")) == hd(before)
+    foreign = &(&1["org"] == "foreign")
+    assert Enum.find(after_backfill, foreign) == Enum.find(before, foreign)
     assert Enum.count(after_backfill, &(&1["ciphertext"] == "AAEC")) == 2
     assert Enum.count(after_backfill, &(&1["virtual"] == "unmanaged")) == 2
 

@@ -115,11 +115,10 @@ defmodule AshArcadic.Integration.OrderedDecimalTest do
       {Ash.Query.filter(Document, is_nil(amount)), ["nil"]}
     ]
 
-    explain =
-      "EXPLAIN MATCH (n:OrderedDecimalDoc) WHERE n.stored_amount > $floor RETURN n"
+    range = "MATCH (n:OrderedDecimalDoc) WHERE n.stored_amount > $floor RETURN n"
 
     params = %{"floor" => Cast.serialize_value(low, :decimal)}
-    refute Jason.encode!(Arcadic.query!(admin, explain, params)) =~ "NodeIndexRangeScan"
+    refute Jason.encode!(Arcadic.explain!(admin, range, params)) =~ "NodeIndexRangeScan"
     assert_filters(checks)
 
     Arcadic.command!(
@@ -135,7 +134,7 @@ defmodule AshArcadic.Integration.OrderedDecimalTest do
       )
     end)
 
-    assert Jason.encode!(Arcadic.query!(admin, explain, params)) =~ "NodeIndexRangeScan"
+    assert Jason.encode!(Arcadic.explain!(admin, range, params)) =~ "NodeIndexRangeScan"
     assert_filters(checks)
 
     assert ids(Ash.Query.sort(Document, amount: :asc)) ==

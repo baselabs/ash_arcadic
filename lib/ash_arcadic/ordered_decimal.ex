@@ -87,7 +87,7 @@ defmodule AshArcadic.OrderedDecimal do
         size = byte_size(count)
 
         with true <- count == :binary.copy("8", size),
-             <<digits::binary-size(size), significand::binary>> <- rest,
+             <<digits::binary-size(^size), significand::binary>> <- rest,
              true <- Regex.match?(@reflected, digits),
              {exponent, ""} when exponent > 0 <- Integer.parse(reflect(digits)) do
           {:ok, -exponent, significand}
@@ -106,7 +106,7 @@ defmodule AshArcadic.OrderedDecimal do
     with [count, rest] when byte_size(count) > 0 <- :binary.split(bytes, "0"),
          size = byte_size(count),
          true <- count == :binary.copy("1", size),
-         <<digits::binary-size(size), significand::binary>> <- rest,
+         <<digits::binary-size(^size), significand::binary>> <- rest,
          {exponent, ""} when exponent >= 0 <- Integer.parse(digits) do
       {:ok, exponent, significand}
     else
