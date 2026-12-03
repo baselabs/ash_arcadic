@@ -12,7 +12,7 @@ defmodule AshArcadic.Integration.OrderedDecimalTest do
         )
 
   alias AshArcadic.Cast
-  alias AshArcadic.Test.{IntegrationClient, TestURL}
+  alias AshArcadic.Test.IntegrationClient
 
   require Ash.Query
 
@@ -162,6 +162,8 @@ defmodule AshArcadic.Integration.OrderedDecimalTest do
   end
 
   if Code.ensure_loaded?(Arcadic.Transport.Bolt) and System.get_env("ARCADIC_TEST_BOLT_PORT") do
+    alias AshArcadic.Test.TestURL
+
     test "Bolt writes and queries adjacent ordered keys", %{admin: admin, transport: transport} do
       if transport == Arcadic.Transport.HTTP do
         port = String.to_integer(System.fetch_env!("ARCADIC_TEST_BOLT_PORT"))

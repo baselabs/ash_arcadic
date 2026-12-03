@@ -272,9 +272,6 @@ defmodule AshArcadic.StoredValueBackfill do
           preflight_index_step(conn, label, index, decimals, batch_size)
         end)
 
-      {:ok, _} ->
-        {:error, :invalid_response}
-
       {:error, _} ->
         {:error, :read_failed}
     end
