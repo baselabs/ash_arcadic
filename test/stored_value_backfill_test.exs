@@ -119,6 +119,23 @@ defmodule AshArcadic.StoredValueBackfillTest do
              StoredValueBackfill.convert(old, :decimal, {:ok, old, Decimal.new("-12.35")})
   end
 
+  test "prospective index tuples canonicalize only the selected decimal members" do
+    key = AshArcadic.Cast.serialize_value(Decimal.new(1), :decimal)
+
+    members = [true, false, true]
+
+    for spelling <- ["01.00", key] do
+      assert {:ok, [^key, "1.00", nil]} =
+               StoredValueBackfill.prospective_index_key([spelling, "1.00", nil], members)
+    end
+
+    assert {:error, :invalid_value} =
+             StoredValueBackfill.prospective_index_key(["1E0", "scope"], [true, false])
+
+    assert {:error, :invalid_response} =
+             StoredValueBackfill.prospective_index_key(["1.0"], [true, false])
+  end
+
   test "unknown, stale and unusable evidence fails closed" do
     assert {:error, :source_required} =
              StoredValueBackfill.convert(["YWJj"], {:array, :binary}, :unknown)

@@ -47,7 +47,7 @@ defmodule AshArcadic.Integration.StoredValueBackfillTest do
     end
 
     actions do
-      defaults [:read]
+      defaults([:read])
     end
   end
 
@@ -71,7 +71,7 @@ defmodule AshArcadic.Integration.StoredValueBackfillTest do
     end
 
     actions do
-      defaults [:read]
+      defaults([:read])
     end
   end
 
@@ -161,17 +161,80 @@ defmodule AshArcadic.Integration.StoredValueBackfillTest do
     assert amount == Decimal.new(1)
   end
 
-  test "a populated decimal alias can resume after a later page rejects a malformed value", %{
-    admin: admin
-  } do
+  test "decimal uniqueness is preflighted across pages and the whole index", %{admin: admin} do
     for sql <- [
           "CREATE VERTEX TYPE BackfillNode IF NOT EXISTS",
           "CREATE PROPERTY BackfillNode.stored_amount IF NOT EXISTS STRING",
-          "CREATE INDEX ON BackfillNode (stored_amount) UNIQUE NULL_STRATEGY SKIP"
+          "CREATE INDEX BackfillAmountUnique ON BackfillNode (stored_amount) UNIQUE NULL_STRATEGY SKIP"
         ] do
       Arcadic.command!(admin, sql, %{}, language: "sql")
     end
 
+    selected = "collision_selected"
+    other_tenant = "collision_other"
+
+    on_exit(fn ->
+      Arcadic.command!(admin, "DROP INDEX BackfillAmountUnique", %{}, language: "sql")
+
+      Arcadic.command!(
+        admin,
+        "MATCH (n:BackfillNode) WHERE n.org_id IN $scopes DELETE n",
+        %{"scopes" => [selected, other_tenant]}
+      )
+    end)
+
+    first =
+      insert(admin, "BackfillNode", %{
+        "id" => "scale_one",
+        "org_id" => selected,
+        "stored_amount" => "1.0"
+      })
+
+    second =
+      insert(admin, "BackfillNode", %{
+        "id" => "scale_two",
+        "org_id" => selected,
+        "stored_amount" => "1.00"
+      })
+
+    evidence = %{first => %{amount: {:legacy, "1.0"}}, second => %{amount: {:legacy, "1.00"}}}
+    source = &lookup(evidence, &1, &2)
+    opts = [tenant: selected, batch_size: 1, source: source]
+
+    canonical = Cast.serialize_value(Decimal.new(1), :decimal)
+
+    for {tenant, value, reason} <- [
+          {selected, "1.00", :collision},
+          {other_tenant, "1.00", :collision},
+          {other_tenant, canonical, :collision},
+          {other_tenant, "1E0", :invalid_value}
+        ] do
+      Arcadic.command!(
+        admin,
+        "MATCH (n:BackfillNode) WHERE elementId(n) = $rid " <>
+          "SET n.org_id = $tenant, n.stored_amount = $value",
+        %{"rid" => second, "tenant" => tenant, "value" => value}
+      )
+
+      query =
+        "MATCH (n:BackfillNode) WHERE elementId(n) IN $rids " <>
+          "RETURN n.stored_amount AS amount ORDER BY n.id"
+
+      params = %{"rids" => [first, second]}
+      expected = [%{"amount" => "1.0"}, %{"amount" => value}]
+
+      for dry_run? <- [true, false] do
+        assert {:error, ^reason} =
+                 StoredValueBackfill.run(Node, [:amount], [dry_run?: dry_run?] ++ opts)
+
+        assert Arcadic.query!(admin, query, params) == expected
+      end
+    end
+  end
+
+  test "a populated decimal alias can resume after a later page rejects a malformed value", %{
+    admin: admin
+  } do
     for id <- ["first", "second"] do
       insert(admin, "BackfillNode", %{
         "id" => id,
@@ -195,25 +258,25 @@ defmodule AshArcadic.Integration.StoredValueBackfillTest do
       )
     end
 
-    restore.(first, "1.00")
-    restore.(second, "2E0")
+    restore.(first, "3.00")
+    restore.(second, "4E0")
     opts = [tenant: "resume", batch_size: 1]
-    old = %{first => "1.00", second => "2E0"}
+    old = %{first => "3.00", second => "4E0"}
     source = fn rid, :amount -> {:legacy, Map.fetch!(old, rid)} end
 
     assert {:error, :invalid_value} =
              StoredValueBackfill.run(Node, [:amount], [source: source, dry_run?: true] ++ opts)
 
-    assert [%{"amount" => "1.00"}, %{"amount" => "2E0"}] = Arcadic.query!(admin, query, params)
+    assert [%{"amount" => "3.00"}, %{"amount" => "4E0"}] = Arcadic.query!(admin, query, params)
 
     assert {:error, :invalid_value} =
              StoredValueBackfill.run(Node, [:amount], [source: source] ++ opts)
 
-    assert [%{"amount" => key}, %{"amount" => "2E0"}] = Arcadic.query!(admin, query, params)
-    assert key == Cast.serialize_value(Decimal.new(1), :decimal)
+    assert [%{"amount" => key}, %{"amount" => "4E0"}] = Arcadic.query!(admin, query, params)
+    assert key == Cast.serialize_value(Decimal.new(3), :decimal)
 
-    restore.(second, "2.00")
-    old = %{old | second => "2.00"}
+    restore.(second, "4.00")
+    old = %{old | second => "4.00"}
     source = fn rid, :amount -> {:legacy, Map.fetch!(old, rid)} end
     opts = [source: source] ++ opts
 
@@ -224,10 +287,18 @@ defmodule AshArcadic.Integration.StoredValueBackfillTest do
              StoredValueBackfill.run(Node, [:amount], opts)
 
     for {rid, spelling} <- old, do: restore.(rid, spelling)
-    assert [%{"amount" => "1.00"}, %{"amount" => "2.00"}] = Arcadic.query!(admin, query, params)
+    assert [%{"amount" => "3.00"}, %{"amount" => "4.00"}] = Arcadic.query!(admin, query, params)
   end
 
-  test "backfills declared edge decimals by RID while respecting tenant scope", %{admin: admin} do
+  test "backfills indexed edge decimals without conflating different endpoints", %{admin: admin} do
+    for sql <- [
+          "CREATE EDGE TYPE BackfillWeight IF NOT EXISTS",
+          "CREATE PROPERTY BackfillWeight.weight STRING",
+          "CREATE INDEX ON BackfillWeight (`@out`, `@in`, weight) UNIQUE"
+        ] do
+      Arcadic.command!(admin, sql, %{}, language: "sql")
+    end
+
     ids =
       for tenant <- ["local", "external"], into: %{} do
         for id <- ["source", "dest"] do
@@ -253,7 +324,7 @@ defmodule AshArcadic.Integration.StoredValueBackfillTest do
       if rid == ids["local"], do: {:legacy, "12.340"}, else: :unknown
     end
 
-    opts = [edge: :weight, tenant: "local", source: source]
+    opts = [edge: :weight, tenant: "local", batch_size: 1, source: source]
 
     assert {:ok, %{scanned: 1, records: 1, properties: 1}} =
              StoredValueBackfill.run(Node, [:weight], opts)

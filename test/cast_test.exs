@@ -112,6 +112,26 @@ defmodule AshArcadic.CastTest do
     end
   end
 
+  test "scalar decimal dumps refuse nonfinite values without exposing them" do
+    for input <- ["NaN", "Infinity", "-Infinity"] do
+      value = Decimal.new(input)
+
+      assert_raise AshArcadic.Errors.QueryFailed,
+                   ~s(Query failed: "ArcadeDB encode" - "native attribute dump failed"),
+                   fn -> Cast.serialize_value(value, :decimal) end
+    end
+  end
+
+  test "scalar decimal dumps bound the integral expansion to 6,178 digits" do
+    limit = Decimal.new(1, 1, 6_178)
+    key = Cast.serialize_value(limit, :decimal)
+    assert Cast.load_value(key, :decimal) == Decimal.new(1, 10 ** 6_178, 0)
+
+    assert_raise AshArcadic.Errors.QueryFailed,
+                 ~s(Query failed: "ArcadeDB encode" - "native attribute dump failed"),
+                 fn -> Cast.serialize_value(Decimal.new(1, 1, 6_179), :decimal) end
+  end
+
   test "nested decimal arrays retain the existing representation" do
     spec = {:array, :decimal}
     value = [Decimal.new("12.340"), nil]

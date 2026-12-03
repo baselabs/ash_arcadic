@@ -12,6 +12,7 @@ defmodule AshArcadic.StoredValueBackfill do
   retries. See the upgrade guide for supported legacy representations.
   """
 
+  alias Arcadic.Schema
   alias Ash.Resource.Info, as: ResourceInfo
   alias AshArcadic.Cast
   alias AshArcadic.Changes.CreateEdge
@@ -26,6 +27,7 @@ defmodule AshArcadic.StoredValueBackfill do
   @default_batch_size 200
   @max_batch_size 1_000
   @empty_counts %{scanned: 0, records: 0, properties: 0}
+  @preflight_key_types ~w(BOOLEAN BYTE SHORT INTEGER LONG FLOAT DOUBLE STRING LINK)
   @options Spark.Options.new!(
              tenant: [type: :any, default: nil],
              edge: [type: :atom, default: nil],
@@ -44,12 +46,14 @@ defmodule AshArcadic.StoredValueBackfill do
         }
   @type reason ::
           :active_transaction
+          | :collision
           | :invalid_attribute
           | :invalid_options
           | :invalid_resource
           | :invalid_response
           | :invalid_route
           | :invalid_value
+          | :preflight_failed
           | :read_failed
           | :source_failed
           | :source_mismatch
@@ -77,6 +81,11 @@ defmodule AshArcadic.StoredValueBackfill do
   Select only properties affected by the upgrade. Missing and null properties are
   left alone. Skipped attributes and the tenant discriminator cannot be selected.
   Scalar ciphertext stored as plain `:binary` has the same encoding in both versions.
+
+  Both modes check prospective decimal keys across each covered unique index
+  before processing any write pages. A duplicate returns `{:error, :collision}`.
+  Use a maintenance connection with read access to the full index scope.
+  See the upgrade guide for index coverage and operator checks.
 
   On success, `:scanned` counts all records in scope and `:records` and
   `:properties` count changes. If evidence is missing or mismatched, the page's
@@ -227,7 +236,10 @@ defmodule AshArcadic.StoredValueBackfill do
   end
 
   defp migrate(resource, strategy, settings, edge, pattern, attributes) do
-    with {:ok, conn, filter, params} <- route(resource, strategy, settings, edge) do
+    label = if edge, do: edge.label, else: Info.label(resource)
+
+    with {:ok, conn, filter, params} <- route(resource, strategy, settings, edge),
+         :ok <- preflight_unique_indexes(conn, to_string(label), attributes, settings.batch_size) do
       projection =
         Enum.map_join(attributes, ", ", fn {_, prop, key, _} -> "n.#{prop} AS #{key}" end)
 
@@ -241,6 +253,197 @@ defmodule AshArcadic.StoredValueBackfill do
 
       scan(conn, {selection, update, params}, attributes, settings, nil, @empty_counts)
     end
+  end
+
+  defp preflight_unique_indexes(conn, label, attributes, batch_size) do
+    decimals = for {_, prop, _, spec} <- attributes, decimal_spec?(spec), do: prop
+
+    if decimals == [] do
+      :ok
+    else
+      case Schema.indexes(conn, type: label) do
+        {:ok, indexes} when is_list(indexes) ->
+          Enum.reduce_while(indexes, :ok, fn index, :ok ->
+            case preflight_index(conn, label, index, decimals, batch_size) do
+              :ok -> {:cont, :ok}
+              {:error, _} = error -> {:halt, error}
+            end
+          end)
+
+        {:ok, _} ->
+          {:error, :invalid_response}
+
+        {:error, _} ->
+          {:error, :read_failed}
+      end
+    end
+  end
+
+  defp preflight_index(conn, label, index, decimals, batch_size) do
+    with %{
+           "typeName" => ^label,
+           "name" => name,
+           "unique" => true,
+           "automatic" => true,
+           "valid" => true,
+           "indexType" => "LSM_TREE",
+           "properties" => properties,
+           "keyTypes" => key_types
+         }
+         when is_list(properties) and is_list(key_types) and not is_map_key(index, "fileId") <-
+           index,
+         fields = List.flatten(properties),
+         true <- length(fields) == length(key_types),
+         members = Enum.map(fields, &(&1 in decimals)),
+         true <- Enum.any?(members),
+         true <- Enum.all?(key_types, &(&1 in @preflight_key_types)),
+         true <- valid_index_name?(name, label, fields) do
+      # Read the native index entries to include every bucket and honor the
+      # index's null policy without using the write route's tenant/edge filters.
+      statement = "SELECT key AS indexed_key FROM INDEX:`#{name}` SKIP :offset LIMIT :limit"
+      check_index_keys(conn, statement, members, batch_size)
+    else
+      _ -> :ok
+    end
+  end
+
+  defp valid_index_name?(name, label, fields) do
+    Identifier.valid?(name) or
+      (Enum.all?(fields, &(&1 in ["@out", "@in"] or Identifier.valid?(&1))) and
+         name == label <> "[" <> Enum.join(fields, ",") <> "]")
+  end
+
+  defp check_index_keys(conn, statement, members, batch_size) do
+    # OTP spills sorted runs to temporary storage as needed and removes them
+    # when the sort exits. Only per-run keyed digests can reach those files.
+    secret = :crypto.strong_rand_bytes(32)
+    input = index_key_input(conn, statement, members, batch_size, secret, 0)
+
+    case :file_sorter.sort(input, index_key_output(nil),
+           format: :binary,
+           tmpdir: String.to_charlist(System.tmp_dir!())
+         ) do
+      :ok ->
+        :ok
+
+      {:error, reason}
+      when reason in [:collision, :invalid_response, :invalid_value, :read_failed] ->
+        {:error, reason}
+
+      _ ->
+        {:error, :preflight_failed}
+    end
+  rescue
+    _ -> {:error, :preflight_failed}
+  end
+
+  defp index_key_input(conn, statement, members, batch_size, secret, offset) do
+    fn
+      :close ->
+        :ok
+
+      :read ->
+        params = %{"offset" => offset, "limit" => batch_size}
+
+        case Arcadic.query(conn, statement, params, language: "sql") do
+          {:ok, []} ->
+            :end_of_input
+
+          {:ok, rows} when is_list(rows) and length(rows) <= batch_size ->
+            with {:ok, keys} <- index_key_digests(rows, members, secret) do
+              next =
+                index_key_input(
+                  conn,
+                  statement,
+                  members,
+                  batch_size,
+                  secret,
+                  offset + length(rows)
+                )
+
+              {keys, next}
+            end
+
+          {:ok, _} ->
+            {:error, :invalid_response}
+
+          {:error, _} ->
+            {:error, :read_failed}
+        end
+    end
+  end
+
+  defp index_key_digests(rows, members, secret) do
+    Enum.reduce_while(rows, {:ok, []}, fn row, {:ok, keys} ->
+      case prospective_index_key(row["indexed_key"], members) do
+        {:ok, key} ->
+          # An all-null tuple can repeat even in an ArcadeDB unique index.
+          if Enum.all?(key, &is_nil/1) do
+            {:cont, {:ok, keys}}
+          else
+            digest = :crypto.mac(:hmac, :sha256, secret, :erlang.term_to_binary(key))
+            {:cont, {:ok, [digest | keys]}}
+          end
+
+        {:error, _} = error ->
+          {:halt, error}
+      end
+    end)
+  end
+
+  defp index_key_output(previous) do
+    fn
+      :close ->
+        :ok
+
+      keys ->
+        keys
+        |> Enum.reduce_while(previous, fn
+          key, key -> {:halt, {:error, :collision}}
+          key, _previous -> {:cont, key}
+        end)
+        |> case do
+          {:error, :collision} = error -> error
+          last -> index_key_output(last)
+        end
+    end
+  end
+
+  @doc false
+  def prospective_index_key(values, members)
+      when is_list(values) and length(values) == length(members) do
+    values
+    |> Enum.zip(members)
+    |> Enum.reduce_while({:ok, []}, fn
+      {value, true}, {:ok, acc} when not is_nil(value) ->
+        case canonical_index_decimal(value) do
+          {:ok, key} -> {:cont, {:ok, [key | acc]}}
+          :error -> {:halt, {:error, :invalid_value}}
+        end
+
+      {value, _}, {:ok, acc} ->
+        value = if value === -0.0, do: 0.0, else: value
+        {:cont, {:ok, [value | acc]}}
+    end)
+    |> case do
+      {:ok, key} -> {:ok, Enum.reverse(key)}
+      error -> error
+    end
+  end
+
+  def prospective_index_key(_values, _members), do: {:error, :invalid_response}
+
+  defp canonical_index_decimal(value) do
+    case OrderedDecimal.decode(value) do
+      {:ok, _} ->
+        {:ok, value}
+
+      :error ->
+        with {:ok, decimal} <- OrderedDecimal.decode_legacy(value),
+             do: {:ok, OrderedDecimal.encode(decimal)}
+    end
+  rescue
+    ArgumentError -> :error
   end
 
   defp route(resource, strategy, settings, edge) do

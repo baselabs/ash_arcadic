@@ -191,11 +191,14 @@ type under the old version while preserving each tenant's identity.
    `{:legacy, old_text}` for built-in decimals, or
    `{:ok, old_text, typed_value}` for a custom type. The backfill validates the
    whole legacy spelling and checks that typed evidence encodes the same value.
-3. Before writing, compare all prospective unique tuples using the ordered keys
-   for changed members and the existing values for other members. Use the
-   full scope and null policy of each index, including external and cross-tenant
-   indexes. A dry run validates only its route and does not establish tuple
-   uniqueness. Check snapshot coverage by RID, including expected non-null
+3. The dry run and backfill refuse collisions before writing. They check the
+   complete index scope, including other tenants on the same route and already
+   converted keys, for automatic single-type unique LSM indexes declared on the
+   selected label. Coverage includes string, boolean, numeric primitive, and
+   link key components. Use a connection that can read the whole index.
+   Check prospective tuples separately for other indexes, including inherited
+   and manual indexes, and for indexes whose other components are also being
+   re-encoded. Check snapshot coverage by RID, including expected non-null
    values. Resolve malformed data, unsupported routes, and collisions under
    the application's identity rules before starting any rewrite.
 4. Run the same backfill with `dry_run?: false`. Each page commits independently.

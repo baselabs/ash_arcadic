@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Decimal filters, sorts, keysets, distinct, and min/max/first now use numeric
   order. Existing scalar decimal properties require a backfill.
   [Migrate scalar decimals](documentation/how-to/upgrading.md#migrate-scalar-decimals).
+- Backfill checks for scalar decimal collisions across covered unique indexes
+  before writing, including when an index spans several tenant scopes.
 
 ### Security
 

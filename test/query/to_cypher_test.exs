@@ -8,6 +8,25 @@ defmodule AshArcadic.Query.ToCypherTest do
   require Ash.Query
   alias AshArcadic.Query
 
+  defmodule DecimalAlias do
+    @moduledoc false
+    use Ash.Resource, domain: AshArcadic.Test.Domain, data_layer: AshArcadic.DataLayer
+
+    arcade do
+      label :DecimalAlias
+      client AshArcadic.Test.MockClient
+    end
+
+    attributes do
+      uuid_primary_key :id
+      attribute :amount, :decimal, source: :stored_amount
+    end
+
+    actions do
+      defaults [:read]
+    end
+  end
+
   test "bare MATCH … RETURN n for a label with no clauses" do
     q = %Query{resource: AshArcadic.Test.Basic, label: :Person}
     assert {"MATCH (n:Person) RETURN n", %{}} = Query.to_cypher(q)
@@ -78,21 +97,21 @@ defmodule AshArcadic.Query.ToCypherTest do
   end
 
   test "decimal predicates and order use the physical property alias" do
-    attr = Ash.Resource.Info.attribute(AshArcadic.Test.Basic, :amount)
-    ref = %Ash.Query.Ref{attribute: %{attr | source: :stored_amount}}
+    attr = Ash.Resource.Info.attribute(DecimalAlias, :amount)
+    ref = %Ash.Query.Ref{attribute: attr}
     value = Decimal.new("1.00")
     filter = %Ash.Query.Operator.GreaterThan{left: ref, right: value}
 
     query = %Query{
-      resource: AshArcadic.Test.Basic,
-      label: :Person,
+      resource: DecimalAlias,
+      label: :DecimalAlias,
       expression: filter,
       sort: [{:amount, :desc_nils_last}]
     }
 
     assert {statement, %{"param1" => key}} = Query.to_cypher(query)
     assert statement =~ "WHERE n.stored_amount > $param1"
-    assert statement =~ "ORDER BY (n.amount IS NULL) ASC, n.amount DESC"
+    assert statement =~ "ORDER BY (n.stored_amount IS NULL) ASC, n.stored_amount DESC"
     assert key == AshArcadic.Cast.serialize_value(value, :decimal)
   end
 
