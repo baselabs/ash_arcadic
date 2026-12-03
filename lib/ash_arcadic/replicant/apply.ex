@@ -22,6 +22,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
     # to remove the stale vertex before applying the new identity. Keep both
     # writes and the checkpoint advance in the same session.
 
+    alias AshArcadic.Cast
     alias AshArcadic.DataLayer.Info, as: DataLayerInfo
     alias AshArcadic.Replicant.Error
     alias AshArcadic.Replicant.Info
@@ -368,10 +369,34 @@ if Code.ensure_loaded?(Replicant.Sink) do
 
     defp pk_changed?(resource, %Replicant.Change{record: record, old_record: old})
          when is_map(old) do
-      Resolver.pk_values(resource, record) != Resolver.pk_values(resource, old)
+      current = Resolver.pk_values(resource, record)
+      previous = Resolver.pk_values(resource, old)
+      types = DataLayerInfo.attribute_types(resource)
+
+      Enum.any?(current, fn {key, value} ->
+        old_value = Map.fetch!(previous, key)
+        {type, constraints} = Map.fetch!(types, key)
+
+        if Cast.decimal_storage?(type, constraints) and not is_nil(value) and
+             not is_nil(old_value) do
+          not decimal_pk_equal?(type, constraints, value, old_value)
+        else
+          value != old_value
+        end
+      end)
     end
 
     defp pk_changed?(_resource, _change), do: false
+
+    defp decimal_pk_equal?(type, constraints, value, old_value) do
+      with {:ok, current} <- Ash.Type.cast_input(type, value, constraints),
+           {:ok, previous} <- Ash.Type.cast_input(type, old_value, constraints) do
+        Cast.serialize_value(current, {type, constraints}) ==
+          Cast.serialize_value(previous, {type, constraints})
+      else
+        _ -> false
+      end
+    end
 
     # A tenant move is detectable only when `old_record` carries the resolvable tenant — which the
     # REPLICA IDENTITY FULL precondition guarantees for a tenant-scoped mirror's every `:update`.

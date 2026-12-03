@@ -8,7 +8,9 @@ defmodule AshArcadic.Schema.Snapshot do
   alias Ash.Resource.Info, as: ResourceInfo
   alias AshArcadic.Changes.{CreateEdge, DestroyEdge}
   alias AshArcadic.DataLayer.Info
+  alias AshArcadic.Edge
   alias AshArcadic.Identifier
+  alias AshArcadic.OrderedDecimal
 
   @text_storage ~w(binary ci_string date decimal map naive_datetime naive_datetime_usec string time
                    time_usec utc_datetime utc_datetime_usec uuid)a
@@ -246,7 +248,7 @@ defmodule AshArcadic.Schema.Snapshot do
   end
 
   defp edge_properties(resource, edge) do
-    actions = edge_actions(resource, edge.name)
+    actions = Edge.actions(resource, edge.name)
 
     properties =
       Map.new(edge.properties, fn
@@ -277,15 +279,6 @@ defmodule AshArcadic.Schema.Snapshot do
     {physical, Map.put(properties, physical, property(storage, ddl_type(storage), true))}
   end
 
-  defp edge_actions(resource, name) do
-    for action <- ResourceInfo.actions(resource),
-        %{change: {change, opts}} <- ResourceInfo.action_changes(resource, action),
-        change in [CreateEdge, DestroyEdge],
-        opts[:edge] == name do
-      {change, action}
-    end
-  end
-
   defp verify_argument!({DestroyEdge, action}, key, storage, identity) do
     if key in identity, do: verify_argument!({CreateEdge, action}, key, storage, identity)
   end
@@ -302,7 +295,14 @@ defmodule AshArcadic.Schema.Snapshot do
     end
   end
 
-  defp property(storage, ddl, required),
+  defp property("decimal", ddl, required) do
+    property = property_definition("decimal", ddl, required)
+    Map.put(property, "encoding", OrderedDecimal.format())
+  end
+
+  defp property(storage, ddl, required), do: property_definition(storage, ddl, required)
+
+  defp property_definition(storage, ddl, required),
     do: %{"storage" => storage, "type" => ddl, "required" => required, "attributes" => []}
 
   defp storage_type!(type, constraints) do

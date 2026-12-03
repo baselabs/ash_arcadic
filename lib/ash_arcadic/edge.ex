@@ -36,6 +36,16 @@ defmodule AshArcadic.Edge do
         }
 
   @doc false
+  def actions(resource, name) do
+    for action <- Ash.Resource.Info.actions(resource),
+        %{change: {change, opts}} <- Ash.Resource.Info.action_changes(resource, action),
+        change in [AshArcadic.Changes.CreateEdge, AshArcadic.Changes.DestroyEdge],
+        opts[:edge] == name do
+      {change, action}
+    end
+  end
+
+  @doc false
   def property_names(%__MODULE__{properties: properties}) do
     Enum.map(properties, fn
       {name, _type} -> name

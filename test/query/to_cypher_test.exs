@@ -77,15 +77,30 @@ defmodule AshArcadic.Query.ToCypherTest do
     refute err.message =~ "MATCH"
   end
 
-  test "FAIL-CLOSED: an unsupported expression raises value-free, never a silent unscoped read" do
-    # A decimal range op is rejected by Filter.translate (D27). Routed through
-    # `expression`, to_cypher must RAISE — never silently drop the WHERE and return
-    # an unscoped `MATCH (n:Person) RETURN n`.
-    filter = Ash.Query.filter(AshArcadic.Test.Basic, amount > ^Decimal.new("1.00")).filter
-    q = %Query{resource: AshArcadic.Test.Basic, label: :Person, expression: filter}
+  test "decimal predicates and order use the physical property alias" do
+    attr = Ash.Resource.Info.attribute(AshArcadic.Test.Basic, :amount)
+    ref = %Ash.Query.Ref{attribute: %{attr | source: :stored_amount}}
+    value = Decimal.new("1.00")
+    filter = %Ash.Query.Operator.GreaterThan{left: ref, right: value}
 
-    err = assert_raise AshArcadic.Errors.UnsupportedFilter, fn -> Query.to_cypher(q) end
-    refute Exception.message(err) =~ "1.00"
+    query = %Query{
+      resource: AshArcadic.Test.Basic,
+      label: :Person,
+      expression: filter,
+      sort: [{:amount, :desc_nils_last}]
+    }
+
+    assert {statement, %{"param1" => key}} = Query.to_cypher(query)
+    assert statement =~ "WHERE n.stored_amount > $param1"
+    assert statement =~ "ORDER BY (n.amount IS NULL) ASC, n.amount DESC"
+    assert key == AshArcadic.Cast.serialize_value(value, :decimal)
+  end
+
+  test "an unsupported lazy predicate raises before rendering a read" do
+    filter = Ash.Query.filter(AshArcadic.Test.Basic, secret > ^<<1, 2, 3>>).filter
+    query = %Query{resource: AshArcadic.Test.Basic, label: :Person, expression: filter}
+
+    assert_raise AshArcadic.Errors.UnsupportedFilter, fn -> Query.to_cypher(query) end
   end
 
   test "distinct on a subset renders the DISTINCT-ON collect-group form, outer ORDER BY after the collect" do

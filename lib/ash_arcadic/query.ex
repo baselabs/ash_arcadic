@@ -374,9 +374,10 @@ defmodule AshArcadic.Query do
   defp build_where_clause([]), do: []
   defp build_where_clause(parts), do: ["WHERE " <> Enum.join(parts, " AND ")]
 
-  defp build_order_by([], _resource), do: []
+  @doc false
+  def build_order_by([], _resource), do: []
 
-  defp build_order_by(sort_clauses, resource) do
+  def build_order_by(sort_clauses, resource) do
     ["ORDER BY " <> Enum.map_join(sort_clauses, ", ", &order_fragment(&1, resource))]
   end
 

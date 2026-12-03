@@ -111,6 +111,29 @@ defmodule AshArcadic.Query.ExpressionTest do
     assert {:error, %UnsupportedFilter{}} = E.translate(ref(:amount), q())
   end
 
+  test "decimal refs cannot flow through any supported Cypher function" do
+    amount = ref(:amount)
+
+    for {func, args} <- [
+          {Ash.Query.Function.StringDowncase, [amount]},
+          {Ash.Query.Function.StringLength, [amount]},
+          {Ash.Query.Function.Length, [amount]},
+          {Ash.Query.Function.StringTrim, [amount]},
+          {Ash.Query.Function.Round, [amount]},
+          {Ash.Query.Function.Contains, [amount, "x"]},
+          {Ash.Query.Function.StringStartsWith, [amount, "x"]},
+          {Ash.Query.Function.StringEndsWith, [amount, "x"]},
+          {AshArcadic.Functions.Like, [amount, "%"]},
+          {AshArcadic.Functions.ILike, [amount, "%"]},
+          {Ash.Query.Function.If, [true, amount, 0]},
+          {Ash.Query.Function.Type, [amount, :string, []]}
+        ] do
+      expression = struct!(func, arguments: args)
+      assert {:error, %UnsupportedFilter{}} = E.translate(expression, q())
+      assert {:error, %UnsupportedFilter{}} = E.translate(expression, %AshArcadic.Query{})
+    end
+  end
+
   test "an aggregate Ref fails closed value-free" do
     agg = %Ash.Query.Ref{attribute: %Ash.Query.Aggregate{name: :cnt, kind: :count}}
     assert {:error, %UnsupportedFilter{}} = E.translate(agg, q())

@@ -41,11 +41,12 @@ jobs:
         ports:
           - 2480:2480
           - 50051 # Docker selects the host port to avoid ephemeral port collisions.
+          - 7687
         env:
           JAVA_OPTS: >-
             -Darcadedb.server.rootPassword=arcadedb_dev_password
             -Darcadedb.server.mode=development
-            -Darcadedb.server.plugins=GRPC:com.arcadedb.server.grpc.GrpcServerPlugin
+            -Darcadedb.server.plugins=GRPC:com.arcadedb.server.grpc.GrpcServerPlugin,Bolt:com.arcadedb.bolt.BoltProtocolPlugin
             -Darcadedb.grpc.enabled=true
             -Darcadedb.grpc.port=50051
     env:
@@ -109,6 +110,7 @@ jobs:
         if: steps.select.outputs.tests != 'none'
         env:
           ARCADIC_TEST_GRPC_PORT: ${{ job.services.arcadedb.ports['50051'] }}
+          ARCADIC_TEST_BOLT_PORT: ${{ job.services.arcadedb.ports['7687'] }}
           TESTS: ${{ steps.select.outputs.tests }}
         run: |
           if [ "$TESTS" = all ]; then

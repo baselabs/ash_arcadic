@@ -242,8 +242,9 @@ defmodule AshArcadic.ManualRelationships.Traverse do
   @doc false
   # Phase-1 decode (Option B, §7.2 amended for per-hop authz). Reachability rows
   # (%{"s1" => .., ["s2" => .., ] "d" => .., "path" => [node PKs]}) → {reach_map, node_union}.
-  # reach_map keys are the source-PK map (Cast.load_value-coerced so key === Map.take(record,
-  # src_pkey) for Ash's normalize_manual_results); values are that source's PRE-DEDUP list of
+  # reach_map keys are the decoded source PK map. Ash matches non-simple PKs by
+  # type equality, including an input Decimal with a different display scale.
+  # Values are that source's PRE-DEDUP list of
   # path-entries %{dest: dest-PK, path: [every node PK on THAT path]} (genuine fan-out — one
   # entry per matched path — telemetry row_count). node_union is the de-duplicated UNION of
   # EVERY node PK on EVERY path (destinations AND intermediates) — the `pk in ^union` set the

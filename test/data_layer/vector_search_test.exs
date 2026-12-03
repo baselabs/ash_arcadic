@@ -335,7 +335,6 @@ defmodule AshArcadic.DataLayer.VectorSearchTest do
       cases = [
         {"tenant-a", {Ash.Type.String, []}},
         {123, {Ash.Type.Integer, []}},
-        {Decimal.new("1.50"), {Ash.Type.Decimal, []}},
         {~D[2024-01-01], {Ash.Type.Date, []}}
       ]
 

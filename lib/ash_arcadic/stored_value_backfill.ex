@@ -14,9 +14,12 @@ defmodule AshArcadic.StoredValueBackfill do
 
   alias Ash.Resource.Info, as: ResourceInfo
   alias AshArcadic.Cast
+  alias AshArcadic.Changes.CreateEdge
   alias AshArcadic.DataLayer
   alias AshArcadic.DataLayer.Info
+  alias AshArcadic.Edge
   alias AshArcadic.Identifier
+  alias AshArcadic.OrderedDecimal
   alias AshArcadic.Telemetry
   alias AshArcadic.Transaction
 
@@ -25,6 +28,7 @@ defmodule AshArcadic.StoredValueBackfill do
   @empty_counts %{scanned: 0, records: 0, properties: 0}
   @options Spark.Options.new!(
              tenant: [type: :any, default: nil],
+             edge: [type: :atom, default: nil],
              context: [type: {:custom, __MODULE__, :validate_context, []}, default: %{}],
              batch_size: [type: {:in, 1..@max_batch_size}, default: @default_batch_size],
              dry_run?: [type: :boolean, default: false],
@@ -60,6 +64,9 @@ defmodule AshArcadic.StoredValueBackfill do
   Backfills the named stored attributes of one resource on one connection route.
 
     * `:source` is the required snapshot lookup described in the module docs.
+    * `:edge` selects a named edge declaration on the resource. In edge mode,
+      select scalar Decimal properties by their declared names. Omitting this
+      option selects vertex attributes.
     * `:tenant` is required for both `:attribute` and `:context` resources.
       Call once for each tenant. Attribute tenancy requires the discriminator to
       have the same stored scalar representation in both versions.
@@ -83,13 +90,14 @@ defmodule AshArcadic.StoredValueBackfill do
     with {:ok, settings} <- settings(opts),
          :ok <- validate_resource(resource),
          :ok <- outside_transaction(),
-         {:ok, attributes} <- attributes(resource, fields),
-         {:ok, label} <- label(resource) do
+         {:ok, edge} <- resolve_edge(resource, settings.edge),
+         {:ok, attributes} <- attributes(resource, edge, fields),
+         {:ok, pattern} <- match_pattern(resource, edge) do
       strategy = ResourceInfo.multitenancy_strategy(resource)
       meta = %{resource: resource, multitenancy: strategy, batch_size: settings.batch_size}
 
       Telemetry.span(:stored_value_backfill, meta, fn ->
-        result = migrate(resource, strategy, settings, label, attributes)
+        result = migrate(resource, strategy, settings, edge, pattern, attributes)
         {result, %{result: Telemetry.result_tag(result)}}
       end)
     end
@@ -121,18 +129,72 @@ defmodule AshArcadic.StoredValueBackfill do
     if Transaction.in_transaction?(), do: {:error, :active_transaction}, else: :ok
   end
 
-  defp attributes(resource, [_ | _] = fields) do
+  defp resolve_edge(_resource, nil), do: {:ok, nil}
+
+  defp resolve_edge(resource, name) do
+    case Enum.find(Info.edges(resource), &(&1.name == name)) do
+      nil -> {:error, :invalid_attribute}
+      edge -> {:ok, edge}
+    end
+  end
+
+  defp attributes(resource, nil, fields) do
     props = Info.attribute_map(resource)
     types = Info.attribute_types(resource)
     discriminator = ResourceInfo.multitenancy_attribute(resource)
 
+    select_fields(fields, fn field ->
+      with true <- field != discriminator,
+           {:ok, prop} <- Map.fetch(props, field) do
+        {:ok, prop, Map.fetch!(types, field)}
+      end
+    end)
+  end
+
+  defp attributes(resource, %Edge{} = edge, fields) do
+    declared = Edge.property_names(edge)
+    actions = Edge.actions(resource, edge.name)
+
+    select_fields(fields, fn field ->
+      with true <- field in declared,
+           {:ok, spec} <- decimal_edge_spec(edge, actions, field) do
+        {:ok, field, spec}
+      end
+    end)
+  end
+
+  defp decimal_edge_spec(edge, actions, field) do
+    specs =
+      for {change, action} <- actions,
+          change == CreateEdge or field in edge.identity,
+          %{name: ^field, type: type, constraints: constraints} <- action.arguments do
+        {type, constraints}
+      end
+
+    declared =
+      case List.keyfind(edge.properties, field, 0) do
+        {^field, type} -> {type, []}
+        nil -> nil
+      end
+
+    case List.wrap(declared) ++ specs do
+      [spec | _] = types ->
+        if Enum.all?(types, fn {type, constraints} -> Cast.decimal_storage?(type, constraints) end),
+           do: {:ok, spec},
+           else: :error
+
+      [] ->
+        :error
+    end
+  end
+
+  defp select_fields([_ | _] = fields, lookup) do
     fields
     |> Enum.uniq()
     |> Enum.with_index()
     |> Enum.reduce_while({:ok, []}, fn {field, index}, {:ok, acc} ->
-      with {:ok, prop} <- Map.fetch(props, field),
-           true <- field != discriminator do
-        attribute = {field, Identifier.validate!(prop), "value#{index}", Map.fetch!(types, field)}
+      with {:ok, prop, spec} <- lookup.(field) do
+        attribute = {field, Identifier.validate!(prop), "value#{index}", spec}
         {:cont, {:ok, [attribute | acc]}}
       else
         _ -> {:halt, {:error, :invalid_attribute}}
@@ -142,39 +204,55 @@ defmodule AshArcadic.StoredValueBackfill do
     _ -> {:error, :invalid_attribute}
   end
 
-  defp attributes(_resource, _fields), do: {:error, :invalid_attribute}
+  defp select_fields(_fields, _lookup), do: {:error, :invalid_attribute}
 
-  defp label(resource) do
-    {:ok, Identifier.validate!(Info.label(resource))}
+  defp match_pattern(resource, edge) do
+    source = Identifier.validate!(Info.label(resource))
+    {:ok, target_pattern(source, edge)}
   rescue
     _ -> {:error, :invalid_resource}
   end
 
-  defp migrate(resource, strategy, settings, label, attributes) do
-    with {:ok, conn, filter, params} <- route(resource, strategy, settings) do
+  defp target_pattern(source, nil), do: "(n:#{source})"
+
+  defp target_pattern(source, %Edge{} = edge) do
+    label = Identifier.validate!(edge.label)
+    dest = Identifier.validate!(Info.label(edge.destination))
+
+    if edge.direction == :incoming do
+      "(a:#{source})<-[n:#{label}]-(b:#{dest})"
+    else
+      "(a:#{source})-[n:#{label}]->(b:#{dest})"
+    end
+  end
+
+  defp migrate(resource, strategy, settings, edge, pattern, attributes) do
+    with {:ok, conn, filter, params} <- route(resource, strategy, settings, edge) do
       projection =
         Enum.map_join(attributes, ", ", fn {_, prop, key, _} -> "n.#{prop} AS #{key}" end)
 
       selection =
-        "MATCH (n:#{label}) WHERE #{filter}($after IS NULL OR elementId(n) > $after) " <>
+        "MATCH #{pattern} WHERE #{filter}($after IS NULL OR elementId(n) > $after) " <>
           "RETURN elementId(n) AS rid, #{projection} ORDER BY rid LIMIT $batch_size"
 
       update =
-        "UNWIND $rows AS r MATCH (n:#{label}) WHERE #{filter}elementId(n) = r.rid " <>
+        "UNWIND $rows AS r MATCH #{pattern} WHERE #{filter}elementId(n) = r.rid " <>
           "SET n += r.props RETURN count(*) AS changed"
 
       scan(conn, {selection, update, params}, attributes, settings, nil, @empty_counts)
     end
   end
 
-  defp route(resource, strategy, settings) do
+  defp route(resource, strategy, settings, edge) do
     with :ok <- require_tenant(strategy, settings.tenant),
          changeset <- routing_changeset(resource, settings),
          :ok <- require_tenant(strategy, changeset.to_tenant),
-         {:ok, filter, params} <- tenant_filter(resource, strategy, changeset),
+         {:ok, source_filter, source_params} <-
+           tenant_filter(resource, strategy, changeset, "n", "tenant"),
+         {:ok, dest_filter, dest_params} <- edge_destination_filter(edge, settings),
          {:ok, %Arcadic.Conn{session_id: nil} = conn} <-
            DataLayer.write_conn(resource, changeset) do
-      {:ok, conn, filter, params}
+      {:ok, conn, source_filter <> dest_filter, Map.merge(source_params, dest_params)}
     else
       {:ok, %Arcadic.Conn{}} ->
         {:error, :active_transaction}
@@ -191,6 +269,17 @@ defmodule AshArcadic.StoredValueBackfill do
     _, _ -> {:error, :invalid_route}
   end
 
+  defp edge_destination_filter(nil, _settings), do: {:ok, "", %{}}
+
+  defp edge_destination_filter(%Edge{destination: dest}, settings) do
+    strategy = ResourceInfo.multitenancy_strategy(dest)
+    changeset = routing_changeset(dest, settings)
+
+    with :ok <- require_tenant(strategy, changeset.to_tenant) do
+      tenant_filter(dest, strategy, changeset, "b", "tenant_dest")
+    end
+  end
+
   defp routing_changeset(resource, settings) do
     resource
     |> Ash.Changeset.new()
@@ -204,7 +293,7 @@ defmodule AshArcadic.StoredValueBackfill do
 
   defp require_tenant(_strategy, _tenant), do: :ok
 
-  defp tenant_filter(resource, :attribute, changeset) do
+  defp tenant_filter(resource, :attribute, changeset, alias_name, param) do
     name = ResourceInfo.multitenancy_attribute(resource)
     {type, constraints} = spec = Map.fetch!(Info.attribute_types(resource), name)
     {m, f, a} = ResourceInfo.multitenancy_parse_attribute(resource)
@@ -221,23 +310,23 @@ defmodule AshArcadic.StoredValueBackfill do
          {:ok, new} <- json_value(Cast.serialize_value(typed, spec)),
          true <- old === new do
       property = resource |> Info.property_name(name) |> Identifier.validate!()
-      field = "n.#{property}"
+      field = "#{alias_name}.#{property}"
       temporal = Cast.temporal_cypher_fn(type, constraints)
-      {:ok, tenant_predicate(field, temporal), %{"tenant" => new}}
+      {:ok, tenant_predicate(field, temporal, param), %{param => new}}
     else
       _ -> {:error, :unstable_tenant_storage}
     end
   end
 
-  defp tenant_filter(_resource, _strategy, _changeset), do: {:ok, "", %{}}
+  defp tenant_filter(_resource, _strategy, _changeset, _alias_name, _param), do: {:ok, "", %{}}
 
-  defp tenant_predicate(field, nil), do: "#{field} = $tenant AND "
+  defp tenant_predicate(field, nil, param), do: "#{field} = $#{param} AND "
 
-  defp tenant_predicate(field, temporal),
-    do: "#{temporal}(#{field}) = #{temporal}($tenant) AND "
+  defp tenant_predicate(field, temporal, param),
+    do: "#{temporal}(#{field}) = #{temporal}($#{param}) AND "
 
   defp scalar_storage?({:array, _}), do: false
-  defp scalar_storage?(storage), do: storage not in [:map, :binary]
+  defp scalar_storage?(storage), do: storage not in [:map, :binary, :decimal]
 
   defp blank?(value) when is_binary(value), do: String.trim(value) == ""
   defp blank?(value), do: is_nil(value)
@@ -353,15 +442,25 @@ defmodule AshArcadic.StoredValueBackfill do
   def convert(_current, _spec, :unknown), do: {:error, :source_required}
 
   def convert(current, spec, {:legacy, before}) do
-    if legacy_value?(before, declared_type(spec)) do
-      convert(current, spec, {:ok, before, before})
-    else
-      {:error, :source_required}
+    cond do
+      decimal_spec?(spec) ->
+        with {:ok, value} <- OrderedDecimal.decode_legacy(before) do
+          convert(current, spec, {:ok, before, value})
+        else
+          :error -> {:error, :invalid_value}
+        end
+
+      legacy_value?(before, declared_type(spec)) ->
+        convert(current, spec, {:ok, before, before})
+
+      true ->
+        {:error, :source_required}
     end
   end
 
   def convert(current, spec, {:ok, before, value}) do
     with {:ok, new} when not is_nil(new) <- json_value(Cast.serialize_value(value, spec)),
+         :ok <- validate_evidence(before, spec, new),
          loaded <- Cast.load_value(new, spec),
          {:ok, ^new} <- json_value(Cast.serialize_value(loaded, spec)) do
       cond do
@@ -377,6 +476,24 @@ defmodule AshArcadic.StoredValueBackfill do
   end
 
   def convert(_current, _spec, _evidence), do: {:error, :source_failed}
+
+  defp validate_evidence(before, spec, new) do
+    if decimal_spec?(spec) do
+      with {:ok, value} <- OrderedDecimal.decode_legacy(before),
+           ^new <- OrderedDecimal.encode(value) do
+        :ok
+      else
+        _ -> :error
+      end
+    else
+      :ok
+    end
+  end
+
+  defp decimal_spec?({type, constraints}) when is_list(constraints),
+    do: Cast.decimal_storage?(type, constraints)
+
+  defp decimal_spec?(type), do: Cast.decimal_storage?(type, [])
 
   defp declared_type({type, constraints}) when is_list(constraints), do: Ash.Type.get_type(type)
   defp declared_type(type), do: Ash.Type.get_type(type)

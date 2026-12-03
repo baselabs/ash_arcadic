@@ -69,10 +69,54 @@ defmodule AshArcadic.CastTest do
     assert Cast.load_value("12:30:00", {Ash.Type.Time, []}) == ~T[12:30:00]
   end
 
-  test "serialize/load round-trips :decimal as an exact string (no precision loss)" do
-    d = Decimal.new("12.340")
-    assert Cast.serialize_value(d, {Ash.Type.Decimal, []}) == "12.340"
-    assert Cast.load_value("12.340", {Ash.Type.Decimal, []}) == d
+  test "decimal keys compare exactly across signs, scales and exponent widths" do
+    samples =
+      for sign <- [1, -1],
+          coef <- [0, 1, 10, 123, 1230, 12301, 9_007_199_254_740_992_01, 10 ** 50 + 1],
+          exp <- [-100, -99, -10, -9, 0, 1, 9, 10, 99, 100] do
+        Decimal.new(sign, coef, exp)
+      end
+
+    Decimal.Context.with(%{Decimal.Context.get() | precision: 2}, fn ->
+      keys =
+        Enum.map(samples, fn value ->
+          key = Cast.serialize_value(value, :decimal)
+          assert Decimal.eq?(Cast.load_value(key, :decimal), value)
+          {value, key}
+        end)
+
+      for {left, left_key} <- keys, {right, right_key} <- keys do
+        order =
+          cond do
+            left_key < right_key -> :lt
+            left_key > right_key -> :gt
+            true -> :eq
+          end
+
+        assert order == Decimal.compare(left, right)
+      end
+    end)
+  end
+
+  test "scalar decimal decoding canonicalizes scale, integers and signed zero" do
+    for {input, expected} <- [{"12.340", "12.34"}, {"1E+2", "100"}, {"-0.00", "0"}] do
+      key = Cast.serialize_value(Decimal.new(input), :decimal)
+      assert Cast.load_value(key, :decimal) == Decimal.new(expected)
+    end
+
+    assert Cast.serialize_value(nil, :decimal) == nil
+    assert Cast.load_value(nil, :decimal) == nil
+
+    for invalid <- ["12.34", "!1/", "!22000/", "!221010/", "!2210110/", 12.34] do
+      assert_raise AshArcadic.Errors.BackendFailed, fn -> Cast.load_value(invalid, :decimal) end
+    end
+  end
+
+  test "nested decimal arrays retain the existing representation" do
+    spec = {:array, :decimal}
+    value = [Decimal.new("12.340"), nil]
+    assert Cast.serialize_value(value, spec) == ["12.340", nil]
+    assert Cast.load_value(["12.340", nil], spec) == value
   end
 
   test "load_value applies stored casts using the declared type and constraints" do
@@ -98,7 +142,6 @@ defmodule AshArcadic.CastTest do
 
   test "stored cast failures suppress bad values and errors returned by custom types" do
     assert Cast.load_value("12:30:00", :time) == ~T[12:30:00]
-    assert Cast.load_value("12.34", :decimal) == Decimal.new("12.34")
 
     for type <- [:time, :decimal, AshArcadic.Test.StoredType] do
       error =
@@ -111,9 +154,9 @@ defmodule AshArcadic.CastTest do
     end
   end
 
-  test "range_comparable? is false for binary and decimal storage, true otherwise" do
+  test "range_comparable? accepts decimal and rejects binary storage" do
     refute Cast.range_comparable?(Ash.Type.Binary, [])
-    refute Cast.range_comparable?(Ash.Type.Decimal, [])
+    assert Cast.range_comparable?(Ash.Type.Decimal, [])
     assert Cast.range_comparable?(Ash.Type.Integer, [])
     assert Cast.range_comparable?(Ash.Type.Date, [])
   end

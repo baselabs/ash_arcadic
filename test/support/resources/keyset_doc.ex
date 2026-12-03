@@ -8,9 +8,9 @@ defmodule AshArcadic.Test.KeysetDoc do
   `keyset?: true` (+ offset/count) so `Ash.read(page: [after: cursor, limit: n])` and `Ash.stream!`
   exercise the keyset path. Carries one attribute per admitted stored sortable type so the multi-type
   correctness suite (Task 3) can walk a keyset over each: `:score` (integer, Task 2 core), `:title`
-  (string collation), `:rank` (float), `:active` (boolean), `:created` (utc_datetime); plus the two
-  FAIL-CLOSED sort fields — `:blob` (:binary → sort gate `UnsortableField`) and `:amount` (:decimal →
-  `UnsortableField`). Duplicate values across rows are seeded by the tests so the pk tiebreaker is exercised.
+  (string collation), `:rank` (float), `:active` (boolean), `:created` (utc_datetime); plus the
+  fields `:blob` (binary storage, which fails the sort gate) and `:amount` (ordered decimal).
+  Duplicate values across rows exercise the primary-key tiebreaker.
   """
   use Ash.Resource, domain: AshArcadic.Test.Domain, data_layer: AshArcadic.DataLayer
 
@@ -30,8 +30,7 @@ defmodule AshArcadic.Test.KeysetDoc do
 
     # Microsecond-precision datetime — storage :utc_datetime_usec (the F-1 keyset silent-mispage gap).
     attribute :created_usec, :datetime, public?: true, constraints: [precision: :microsecond]
-    # Fail-closed sort types (Task 3): base64 binary is not byte-order-preserving; :decimal is an
-    # exact lexicographic string — both rejected at the SORT gate (can?({:sort, :binary/:decimal})).
+    # Binary is rejected by the sort gate and ordered decimal is accepted.
     attribute :blob, :binary, public?: true
     attribute :amount, :decimal, public?: true
 

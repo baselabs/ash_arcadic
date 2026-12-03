@@ -61,12 +61,48 @@ if Code.ensure_loaded?(Replicant.Sink) do
       end
     end
 
+    defmodule DecimalMirror do
+      @moduledoc false
+      use Ash.Resource,
+        domain: AshArcadic.Test.Replicant.SinkMirrorDomain,
+        validate_domain_inclusion?: false,
+        data_layer: AshArcadic.DataLayer,
+        extensions: [AshArcadic.Replicant],
+        authorizers: [Ash.Policy.Authorizer]
+
+      arcade do
+        client AshArcadic.Test.IntegrationClient
+        label :ReplicantDecimalMirror
+      end
+
+      replicant do
+        source_table "decimal_mirror"
+      end
+
+      attributes do
+        attribute :id, :decimal, primary_key?: true, allow_nil?: false, public?: true
+        attribute :note, :string, public?: true
+      end
+
+      actions do
+        default_accept [:id, :note]
+        defaults [:read, :create, :update, :destroy]
+      end
+
+      policies do
+        policy always() do
+          forbid_if always()
+        end
+      end
+    end
+
     defmodule Elixir.AshArcadic.Test.Replicant.SinkMirrorDomain do
       @moduledoc false
       use Ash.Domain, validate_config_inclusion?: false
 
       resources do
         resource AshArcadic.Test.Replicant.SinkMirror
+        resource AshArcadic.Integration.ReplicantSinkTest.DecimalMirror
       end
     end
 
@@ -97,6 +133,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
         AshArcadic.Transaction.clear()
         Arcadic.command!(admin, "MATCH (n:ReplicantSinkMirror) DETACH DELETE n")
         Arcadic.command!(admin, "MATCH (n:ReplicantCheckpoint) DETACH DELETE n")
+        Arcadic.command!(admin, "MATCH (n:ReplicantDecimalMirror) DETACH DELETE n")
         :persistent_term.erase({AshArcadic.Replicant.Sink.Impl, Sink})
       end
 
@@ -163,6 +200,41 @@ if Code.ensure_loaded?(Replicant.Sink) do
       |> Ash.read!(tenant: org, authorize?: false)
       |> Enum.map(& &1.note)
       |> Enum.sort()
+    end
+
+    test "decimal snapshot keys retain record identity through replay and checkpoint rollback", %{
+      admin: admin
+    } do
+      snap = %{
+        snap(%{"id" => Decimal.new("1.00"), "note" => "snapshot"})
+        | table: "decimal_mirror"
+      }
+
+      state = %{table: "public.decimal_mirror", first_for_table?: true, snapshot_lsn: 50}
+
+      for _ <- 1..2, do: assert(:ok = Sink.handle_snapshot([snap], state))
+      assert {:ok, 50} = Sink.handle_snapshot_complete(50)
+
+      update = %{
+        change(
+          :update,
+          %{"id" => Decimal.new("1.000"), "note" => "updated"},
+          %{"id" => Decimal.new("1.0"), "note" => "snapshot"}
+        )
+        | table: "decimal_mirror"
+      }
+
+      read = "MATCH (n:ReplicantDecimalMirror) RETURN elementId(n) AS rid, n.note AS note"
+      assert [%{"rid" => rid, "note" => "snapshot"}] = Arcadic.query!(admin, read)
+      assert {:ok, 51} = Sink.handle_transaction(txn(51, [update]))
+      assert [%{"rid" => ^rid, "note" => "updated"}] = Arcadic.query!(admin, read)
+      assert {:ok, 51} = Sink.handle_transaction(txn(51, [update]))
+
+      move = %{update | record: %{"id" => Decimal.new(2), "note" => "rolled back"}}
+      invalid = %{update | op: :insert, record: %{"note" => "missing identity"}}
+      assert {:error, %Error{}} = Sink.handle_transaction(txn(52, [move, invalid]))
+      assert {:ok, 51} = Sink.checkpoint()
+      assert [%{"rid" => ^rid, "note" => "updated"}] = Arcadic.query!(admin, read)
     end
 
     describe "effect-once through the sink (handle_transaction/1)" do

@@ -5,7 +5,7 @@
 defmodule AshArcadic.Schema.CodegenTest do
   use ExUnit.Case, async: true
 
-  alias AshArcadic.Schema.{Codegen, Plan, Snapshot, Target}
+  alias AshArcadic.Schema.{Codegen, History, Plan, Snapshot, Target}
   alias AshArcadic.Test.SchemaHistory
 
   defmodule OfflineClient do
@@ -468,11 +468,70 @@ defmodule AshArcadic.Schema.CodegenTest do
 
     for next <- [property_schema("renamed_property", old), property_schema("original_name", new)] do
       assert_raise Mix.Error,
-                   "A property source or storage type changed. Pass --allow-data-change to author both directions.",
+                   "A property source, storage type or encoding changed. Pass --allow-data-change to author data steps.",
                    fn -> Plan.build(before, next, false) end
 
       assert %{data_changes: [{"Example", "original_name"}]} = Plan.build(before, next, true)
     end
+  end
+
+  test "ordered decimal format is an explicit data change with no DDL" do
+    old = %{
+      "type" => "STRING",
+      "storage" => "decimal",
+      "required" => false,
+      "attributes" => ["amount"]
+    }
+
+    for kind <- ["EDGE", "VERTEX"] do
+      before = property_schema("stored_amount", old) |> put_in(["Example", "kind"], kind)
+
+      next =
+        put_in(
+          before,
+          ["Example", "properties", "stored_amount", "encoding"],
+          "ordered_decimal_v1"
+        )
+
+      assert_raise Mix.Error, ~r/--allow-data-change/, fn -> Plan.build(before, next, false) end
+
+      assert %{up: [], down: [], data_changes: [], decimal_fields: [{"Example", "stored_amount"}]} =
+               Plan.build(before, next, true)
+    end
+  end
+
+  test "codegen records ordered decimal verification for vertices and edges", %{dir: dir} do
+    [target] = Target.derive([AshArcadic.Test.DecimalIdentity])
+    assert [%{stem: stem, snapshot: snapshot}] = Codegen.generate([target], dir, name: "initial")
+    envelope = Jason.decode!(snapshot)
+    vertex = ["schema", "DecimalIdentity", "properties", "id"]
+    edge = ["schema", "DecimalIdentityLink", "properties", "weight"]
+
+    for path <- [vertex, edge] do
+      assert %{"encoding" => "ordered_decimal_v1", "storage" => "decimal", "type" => "STRING"} =
+               get_in(envelope, path)
+    end
+
+    legacy =
+      envelope
+      |> update_in(vertex, &Map.delete(&1, "encoding"))
+      |> update_in(edge, &Map.delete(&1, "encoding"))
+      |> History.canonical()
+      |> Kernel.<>("\n")
+
+    directory = Target.directory(target, dir)
+    File.write!(Path.join(directory, stem <> ".json"), legacy)
+    File.write!(Path.join(directory, stem <> ".exs"), History.header(History.digest(legacy), nil))
+
+    assert [%{source: source}] =
+             Codegen.generate([target], dir, name: "order_decimals", allow_data_change: true)
+
+    assert source =~ "@up []"
+    assert source =~ "@down []"
+    assert source =~ "Migration.ordered_decimals(&1, @decimal_fields)"
+    assert source =~ "def schema_only?, do: false"
+    assert source =~ "authored_step(conn, :preflight_down)"
+    refute source =~ "Migration.empty_properties"
   end
 
   test "successive migrations link snapshots and authored changes disable auto-resume", %{

@@ -7,6 +7,7 @@ defmodule AshArcadic.Cast do
 
   alias AshArcadic.Errors.BackendFailed
   alias AshArcadic.Errors.QueryFailed
+  alias AshArcadic.OrderedDecimal
 
   @doc "Dumps an Ash value to its native representation and encodes it for ArcadeDB."
   @spec serialize_value(term(), {Ash.Type.t(), keyword()} | Ash.Type.t() | nil) :: term()
@@ -47,6 +48,7 @@ defmodule AshArcadic.Cast do
   defp encode_storage(%NaiveDateTime{} = ndt, _storage), do: NaiveDateTime.to_iso8601(ndt)
   defp encode_storage(%Date{} = date, _storage), do: Date.to_iso8601(date)
   defp encode_storage(%Time{} = time, _storage), do: Time.to_iso8601(time)
+  defp encode_storage(value, :decimal), do: OrderedDecimal.encode(value)
   defp encode_storage(%Decimal{} = decimal, _storage), do: Decimal.to_string(decimal, :normal)
   defp encode_storage(%Ash.Vector{} = vector, :vector), do: Ash.Vector.to_list(vector)
 
@@ -60,7 +62,7 @@ defmodule AshArcadic.Cast do
   end
 
   defp encode_storage(values, {:array, storage}) when is_list(values),
-    do: Enum.map(values, &encode_storage(&1, storage))
+    do: Enum.map(values, &encode_storage(&1, nested_storage(storage)))
 
   defp encode_storage(value, _storage), do: value
 
@@ -100,6 +102,9 @@ defmodule AshArcadic.Cast do
     _ -> :error
   end
 
+  defp decode_storage(nil, :decimal), do: {:ok, nil}
+  defp decode_storage(value, :decimal), do: OrderedDecimal.decode(value)
+
   defp decode_storage(value, :binary) when is_binary(value), do: Base.decode64(value)
 
   defp decode_storage(value, :map) when is_binary(value) do
@@ -112,7 +117,7 @@ defmodule AshArcadic.Cast do
   defp decode_storage(values, {:array, storage}) when is_list(values) do
     values
     |> Enum.reduce_while({:ok, []}, fn value, {:ok, acc} ->
-      case decode_storage(value, storage) do
+      case decode_storage(value, nested_storage(storage)) do
         {:ok, native} -> {:cont, {:ok, [native | acc]}}
         :error -> {:halt, :error}
       end
@@ -124,8 +129,19 @@ defmodule AshArcadic.Cast do
   end
 
   # Embedded documents from older servers already have their native map shape.
-  # Ash's temporal and decimal types accept the ISO/exact strings directly.
+  # Ash casts temporal and nested decimal strings directly.
   defp decode_storage(value, _storage), do: {:ok, value}
+
+  # Arrays retain their existing element encoding, including nested scalar decimals.
+  defp nested_storage(:decimal), do: nil
+  defp nested_storage(storage), do: storage
+
+  @doc false
+  @spec decimal_storage?(Ash.Type.t(), keyword()) :: boolean()
+  def decimal_storage?(type, constraints) do
+    type = Ash.Type.get_type(type)
+    Ash.Type.ash_type?(type) and Ash.Type.storage_type(type, constraints) == :decimal
+  end
 
   @doc "Whether the attribute's storage type is `:binary` (drives sensitive verifier + sort/range rejection)."
   @spec binary_storage?(Ash.Type.t(), keyword()) :: boolean()
@@ -134,7 +150,7 @@ defmodule AshArcadic.Cast do
   # The ALLOWLIST of storage types with a total order ArcadeDB compares correctly (a range/keyset op
   # over anything else is silently wrong): the ordered scalars + `:date` (stored an ISO string —
   # lexicographic == chronological) + the coerced temporal family. NOT included, deliberately:
-  # `:binary` (base64 not byte-order-preserving), `:decimal` (exact string, lexicographic ≠ numeric),
+  # `:binary` (base64 does not preserve byte order),
   # `:map`/`{:array,_}` (composites — `:struct`/`:union`/`:keyword`/`:tuple` store as `:map`),
   # `:vector` (a float list, no total order — order by DISTANCE via vector search, never the raw
   # vector), `:duration`, and ANY unknown/custom storage — unknown fails CLOSED (the delta-review
@@ -142,6 +158,7 @@ defmodule AshArcadic.Cast do
   @orderable_storage [
     :integer,
     :float,
+    :decimal,
     :boolean,
     :string,
     :ci_string,
@@ -157,7 +174,7 @@ defmodule AshArcadic.Cast do
 
   @doc """
   Whether a STORAGE type has a total order ArcadeDB compares correctly — the allowlist above; any
-  storage NOT on it (binary/decimal/map/array/vector/duration/custom) fails CLOSED. Shared by the
+  storage NOT on it (binary/map/array/vector/duration/custom) fails CLOSED. Shared by the
   `can?({:sort, storage})` gate and `range_comparable?/2` so sort and range stay symmetric.
   """
   @spec orderable_storage?(term()) :: boolean()

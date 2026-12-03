@@ -125,7 +125,7 @@ defmodule AshArcadic.DataLayer.CanTest do
     end
 
     refute DL.can?(AshArcadic.Test.Basic, {:sort, :binary})
-    refute DL.can?(AshArcadic.Test.Basic, {:sort, :decimal})
+    assert DL.can?(AshArcadic.Test.Basic, {:sort, :decimal})
 
     # Cross-vendor F2: composite storage has no total order → keyset silently truncates → reject.
     refute DL.can?(AshArcadic.Test.Basic, {:sort, :map})

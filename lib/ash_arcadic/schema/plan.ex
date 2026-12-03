@@ -5,19 +5,23 @@
 defmodule AshArcadic.Schema.Plan do
   @moduledoc false
 
+  alias AshArcadic.OrderedDecimal
+
   def build(previous, current, allow_data_change?) do
     data_changes = data_changes(previous, current)
+    decimal_fields = decimal_format_changes(previous, current)
 
-    if data_changes != [] and not allow_data_change? do
+    if (data_changes != [] or decimal_fields != []) and not allow_data_change? do
       Mix.raise(
-        "A property source or storage type changed. Pass --allow-data-change to author both directions."
+        "A property source, storage type or encoding changed. Pass --allow-data-change to author data steps."
       )
     end
 
     %{
       up: operations(previous, current),
       down: operations(current, previous),
-      data_changes: data_changes
+      data_changes: data_changes,
+      decimal_fields: decimal_fields
     }
   end
 
@@ -134,6 +138,18 @@ defmodule AshArcadic.Schema.Plan do
   defp phase({:drop_property, _, _, _, false}), do: 9
   defp phase({:drop_type, _, "EDGE"}), do: 10
   defp phase({:drop_type, _, "VERTEX"}), do: 11
+
+  defp decimal_format_changes(from, to) do
+    format = OrderedDecimal.format()
+
+    for {label, type} <- Enum.sort(from),
+        {name, %{"storage" => "decimal"} = before} <- Enum.sort(type["properties"]),
+        %{"storage" => "decimal", "encoding" => ^format} <- [
+          get_in(to, [label, "properties", name])
+        ],
+        before["encoding"] != format,
+        do: {label, name}
+  end
 
   defp data_changes(from, to) do
     from

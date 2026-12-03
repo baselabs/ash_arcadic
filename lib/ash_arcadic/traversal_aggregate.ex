@@ -116,6 +116,7 @@ defmodule AshArcadic.TraversalAggregate do
           t when t in [:utc_datetime, :utc_datetime_usec] -> DateTime
           t when t in [:datetime, :naive_datetime, :naive_datetime_usec] -> NaiveDateTime
           :date -> Date
+          :decimal -> Decimal
           t when t in [:time, :time_usec] -> Time
           _ -> nil
         end

@@ -22,6 +22,22 @@ defmodule AshArcadic.Integration.UpsertTest do
     assert length(all) == 1
   end
 
+  test "single upsert reuses the canonical decimal primary key" do
+    resource = AshArcadic.Test.DecimalIdentity
+
+    for {spelling, name} <- [{"-10.00", "original"}, {"-10.0", "replacement"}] do
+      record =
+        Ash.create!(resource, %{id: Decimal.new(spelling), name: name},
+          action: :upsert,
+          tenant: "one"
+        )
+
+      assert record.id == Decimal.new("-10")
+    end
+
+    assert [%{name: "replacement"}] = Ash.read!(resource, tenant: "one")
+  end
+
   test "composite identity: same (region,code) matches; a differing member creates" do
     {:ok, _} = upsert(UpsertComposite, %{region: "us", code: "x", name: "A"})
     {:ok, _} = upsert(UpsertComposite, %{region: "us", code: "x", name: "B"})

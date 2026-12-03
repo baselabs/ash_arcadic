@@ -38,15 +38,16 @@ defmodule AshArcadic.AggregateTest do
                Aggregate.guard_field(agg(:avg, field: :secret), @types)
     end
 
-    test "min/max/first require order-preserving storage; reject binary + decimal, allow string" do
+    test "min/max/first accept ordered decimal and string storage and reject binary" do
       assert Aggregate.guard_field(agg(:min, field: :amount), @types) == :ok
       assert Aggregate.guard_field(agg(:max, field: :name), @types) == :ok
 
       assert {:error, {:unaggregatable, :secret, :min}} =
                Aggregate.guard_field(agg(:min, field: :secret), @types)
 
-      assert {:error, {:unaggregatable, :price, :first}} =
-               Aggregate.guard_field(agg(:first, field: :price), @types)
+      for kind <- [:min, :max, :first] do
+        assert :ok = Aggregate.guard_field(agg(kind, field: :price), @types)
+      end
     end
 
     test "list rejects binary (ciphertext leak), allows non-binary incl. decimal" do
@@ -331,15 +332,12 @@ defmodule AshArcadic.AggregateTest do
              ) == []
     end
 
-    test "value-returning min over :decimal coerces the stored string to a Decimal (S3-22)" do
-      # decode/3 tested in ISOLATION here — guard_field/2 blocks min-over-:decimal upstream
-      # (range_comparable? is false for :decimal), so this row shape never reaches decode in
-      # production. The test pins the coercion contract (Cast.load_value by field type) only.
-      rows = [%{"agg0" => "9.50", "agg0_card" => 2}]
-      types = Map.put(@types, :price, {Ash.Type.Decimal, []})
+    test "min over decimal decodes the selected canonical key" do
+      value = Decimal.new("9.5")
+      key = AshArcadic.Cast.serialize_value(value, :decimal)
+      rows = [%{"agg0" => key, "agg0_card" => 2}]
 
-      assert %Decimal{} =
-               Aggregate.decode(rows, agg_with_default(:min, nil, field: :price), types)
+      assert value == Aggregate.decode(rows, agg_with_default(:min, nil, field: :price), @types)
     end
 
     test "empty min → struct default even though card companion is 0" do

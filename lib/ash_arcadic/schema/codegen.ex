@@ -59,7 +59,7 @@ defmodule AshArcadic.Schema.Codegen do
     directory = Target.directory(target, root)
     plan = Plan.build(previous, current, opts[:allow_data_change] == true)
 
-    if plan.data_changes != [] and opts[:dev] do
+    if (plan.data_changes != [] or plan.decimal_fields != []) and opts[:dev] do
       Mix.raise("An authored data change requires a named migration.")
     end
 
@@ -96,7 +96,7 @@ defmodule AshArcadic.Schema.Codegen do
   end
 
   defp render(stream, version, plan) do
-    authored? = plan.data_changes != []
+    authored? = plan.data_changes != [] or plan.decimal_fields != []
 
     """
     defmodule AshArcadic.GeneratedMigration.S#{stream}.V#{version} do
@@ -105,7 +105,7 @@ defmodule AshArcadic.Schema.Codegen do
 
       @up #{literal(plan.up)}
       @down #{literal(plan.down)}
-    #{data_attributes(plan.data_changes)}
+    #{data_attributes("@data_fields", plan.data_changes)}#{data_attributes("@decimal_fields", plan.decimal_fields)}
       @impl true
       def version, do: #{version}
 
@@ -114,7 +114,7 @@ defmodule AshArcadic.Schema.Codegen do
 
       @impl true
       def up(conn) do
-    #{direction(:up, authored?)}
+    #{up_direction(plan)}
       end
 
       @impl true
@@ -134,10 +134,10 @@ defmodule AshArcadic.Schema.Codegen do
   defp literal(term),
     do: inspect(term, pretty: true, limit: :infinity, printable_limit: :infinity)
 
-  defp data_attributes([]), do: ""
-  defp data_attributes(fields), do: "  @data_fields " <> literal(fields) <> "\n"
+  defp data_attributes(_attribute, []), do: ""
+  defp data_attributes(attribute, fields), do: "  " <> attribute <> " " <> literal(fields) <> "\n"
 
-  defp direction(:up, false) do
+  defp up_direction(%{data_changes: [], decimal_fields: []}) do
     """
         with :ok <- Migration.preflight(conn, @up) do
           Migration.execute(conn, @up)
@@ -146,12 +146,24 @@ defmodule AshArcadic.Schema.Codegen do
     |> String.trim_trailing()
   end
 
-  defp direction(:up, true) do
+  defp up_direction(plan) do
+    authored =
+      if plan.data_changes == [] do
+        []
+      else
+        ["&Migration.empty_properties(&1, @data_fields)", "&authored_step(&1, :up)"]
+      end
+
+    format =
+      if plan.decimal_fields == [],
+        do: [],
+        else: ["&Migration.ordered_decimals(&1, @decimal_fields)"]
+
+    steps = authored ++ format ++ ["&Migration.preflight(&1, @up)"]
+
     """
         Migration.execute(conn, @up, [
-          &Migration.empty_properties(&1, @data_fields),
-          &authored_step(&1, :up),
-          &Migration.preflight(&1, @up)
+          #{Enum.join(steps, ",\n      ")}
         ])
     """
     |> String.trim_trailing()
@@ -181,9 +193,8 @@ defmodule AshArcadic.Schema.Codegen do
   defp authored_step(true) do
     """
 
-      # Author and review the up body, down body, and read-only down preflight.
-      # The up population check guards the default DDL plan. For a populated
-      # property, retain an explicit precondition and write its data conversion.
+      # Author any data steps called above, including a read-only down preflight.
+      # Keep the population or stored-format checks for populated properties.
       # Keep schema_only?/0 false when a direction contains a data step.
       defp authored_step(_conn, _direction), do: {:error, :authored_data_step_required}
     """

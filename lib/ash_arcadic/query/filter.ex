@@ -348,8 +348,7 @@ defmodule AshArcadic.Query.Filter do
 
     case Cast.temporal_cypher_fn(attr_type(attr), attr_constraints(attr)) do
       nil ->
-        {query, ref} = Query.add_param(query, Enum.map(values, &cast_value(&1, attr)))
-        {:ok, query, "n.#{field} IN #{ref}"}
+        scalar_in_clause(query, attr, field, values)
 
       fun ->
         {query, wrapped} =
@@ -362,8 +361,29 @@ defmodule AshArcadic.Query.Filter do
     end
   end
 
-  defp string_op(query, attr, cypher_op, value, operator),
-    do: binary_op(query, attr, cypher_op, value, operator)
+  defp scalar_in_clause(query, attr, field, values) do
+    # Ash evaluates membership of a non-null left operand against the values
+    # themselves. A nil member cannot match it or turn a miss into unknown.
+    values = if decimal_attr?(attr), do: Enum.reject(values, &is_nil/1), else: values
+
+    if values == [] and decimal_attr?(attr) do
+      # False for a value, unknown for null, including under a surrounding NOT.
+      {:ok, query, "n.#{field} <> n.#{field}"}
+    else
+      {query, ref} = Query.add_param(query, Enum.map(values, &cast_value(&1, attr)))
+      {:ok, query, "n.#{field} IN #{ref}"}
+    end
+  end
+
+  defp string_op(query, attr, cypher_op, value, operator) do
+    if decimal_attr?(attr) do
+      {:error, UnsupportedFilter.exception(operator: operator, field: attr_name(attr))}
+    else
+      binary_op(query, attr, cypher_op, value, operator)
+    end
+  end
+
+  defp decimal_attr?(attr), do: Cast.decimal_storage?(attr_type(attr), attr_constraints(attr))
 
   defp range_op(query, attr, cypher_op, value, operator) do
     if Cast.range_comparable?(attr_type(attr), attr_constraints(attr)) do

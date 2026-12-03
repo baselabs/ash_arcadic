@@ -145,7 +145,7 @@ defmodule AshArcadic.Query.Write do
   defp translate_computed_rhs(expression, field, q) do
     {type, constraints} = Map.fetch!(Info.attribute_types(q.resource), field)
 
-    if Cast.binary_storage?(type, constraints) do
+    if Cast.binary_storage?(type, constraints) or Cast.decimal_storage?(type, constraints) do
       {:error, UnsupportedFilter.exception(operator: :atomic, field: field)}
     else
       Expression.translate(expression, q)

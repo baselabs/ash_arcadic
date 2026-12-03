@@ -18,7 +18,7 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateMultitenancyAttr do
     module = Verifier.get_persisted(dsl_state, :module)
 
     with :ok <- not_skipped(dsl_state, module, strategy, attribute, skip) do
-      not_binary(dsl_state, module, strategy, attribute)
+      stable_storage(dsl_state, module, strategy, attribute)
     end
   end
 
@@ -41,31 +41,40 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateMultitenancyAttr do
 
   defp not_skipped(_dsl_state, _module, _strategy, _attribute, _skip), do: :ok
 
-  defp not_binary(dsl_state, module, :attribute, attribute) do
-    binary? =
+  defp stable_storage(dsl_state, module, :attribute, attribute) do
+    attr =
       dsl_state
       |> Verifier.get_entities([:attributes])
       |> Enum.find(&(&1.name == attribute))
-      |> case do
-        nil -> false
-        attr -> Cast.binary_storage?(attr.type, attr.constraints)
-      end
 
-    if binary? do
+    if message = storage_error(attr) do
       {:error,
        DslError.exception(
          module: module,
          path: [:multitenancy, :attribute],
          location: Transformer.get_opt_anno(dsl_state, [:multitenancy], :attribute),
-         message:
-           "the multitenancy attribute #{inspect(attribute)} must not be binary-storage-" <>
-             "typed: the discriminator is a plaintext comparator across the vertex filter and " <>
-             "traversal per-node scoping; a tag/base64 discriminator would scope inconsistently."
+         message: "the multitenancy attribute #{inspect(attribute)} " <> message
        )}
     else
       :ok
     end
   end
 
-  defp not_binary(_dsl_state, _module, _strategy, _attribute), do: :ok
+  defp stable_storage(_dsl_state, _module, _strategy, _attribute), do: :ok
+
+  defp storage_error(nil), do: nil
+
+  defp storage_error(attr) do
+    cond do
+      Cast.binary_storage?(attr.type, attr.constraints) ->
+        "must not be binary-storage-typed: the discriminator is a plaintext comparator " <>
+          "across the vertex filter and traversal per-node scoping."
+
+      Cast.decimal_storage?(attr.type, attr.constraints) ->
+        "must not use decimal storage: canonical decimal equality can merge tenant identifiers."
+
+      true ->
+        nil
+    end
+  end
 end

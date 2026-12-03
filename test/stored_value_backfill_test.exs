@@ -101,6 +101,24 @@ defmodule AshArcadic.StoredValueBackfillTest do
     assert_conversion(:atom, true, {:ok, true, true}, "true")
   end
 
+  test "decimal evidence must use legacy grammar and preserve numeric value" do
+    old = "-012.340"
+    new = AshArcadic.Cast.serialize_value(Decimal.new("-12.34"), :decimal)
+    assert_conversion(:decimal, old, {:legacy, old}, new)
+    assert_conversion(:decimal, old, {:ok, old, Decimal.new("-12.3400")}, new)
+
+    for bad <- ["1E1", "+1", ".1", "1.", " 1", "1\n", "NaN", new, 1] do
+      assert {:error, :invalid_value} =
+               StoredValueBackfill.convert(bad, :decimal, {:legacy, bad})
+
+      assert {:error, :invalid_value} =
+               StoredValueBackfill.convert(bad, :decimal, {:ok, bad, Decimal.new(1)})
+    end
+
+    assert {:error, :invalid_value} =
+             StoredValueBackfill.convert(old, :decimal, {:ok, old, Decimal.new("-12.35")})
+  end
+
   test "unknown, stale and unusable evidence fails closed" do
     assert {:error, :source_required} =
              StoredValueBackfill.convert(["YWJj"], {:array, :binary}, :unknown)

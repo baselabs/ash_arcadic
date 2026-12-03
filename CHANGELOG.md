@@ -13,6 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** Scalar decimal properties, including typed edge properties,
+  use canonical ordered keys. Equal values share one key for comparisons
+  and uniqueness. Round trips drop display scale and the sign of zero.
+  Decimal filters, sorts, keysets, distinct, and min/max/first now use numeric
+  order. Existing scalar decimal properties require a backfill.
+  [Migrate scalar decimals](documentation/how-to/upgrading.md#migrate-scalar-decimals).
+
 ### Security
 
 - The `ash` requirement rises to `>= 3.39.0 and < 4.0.0-0`, so no host resolves an ash affected

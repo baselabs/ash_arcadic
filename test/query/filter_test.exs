@@ -83,12 +83,37 @@ defmodule AshArcadic.Query.FilterTest do
              t(Ash.Query.filter(AshArcadic.Test.Basic, not (name == "Ann")))
   end
 
-  test "a range op on a :decimal attr fails LOUD as UnsupportedFilter" do
-    assert {:error,
-            %UnsupportedFilter{operator: Ash.Query.Operator.GreaterThan, field: :amount} = err} =
+  test "decimal range and membership bind the same canonical key" do
+    assert {:ok, query, "n.amount > $param1"} =
              t(Ash.Query.filter(AshArcadic.Test.Basic, amount > ^Decimal.new("1.00")))
 
-    refute Exception.message(err) =~ "1.00"
+    key = AshArcadic.Cast.serialize_value(Decimal.new("1"), :decimal)
+    assert query.params == %{"param1" => key}
+
+    values = [Decimal.new("1.0"), nil]
+
+    assert {:ok, query, "NOT (n.amount IN $param1)"} =
+             t(Ash.Query.filter(AshArcadic.Test.Basic, amount not in ^values))
+
+    assert query.params == %{"param1" => [key]}
+
+    nil_only = %Ash.Query.Operator.In{left: basic_ref(:amount), right: [nil]}
+
+    assert {:ok, _, "NOT (n.amount <> n.amount)"} =
+             translate_expr(%Ash.Query.Not{expression: nil_only})
+  end
+
+  test "decimal keys are refused by the direct string predicate path" do
+    for operator <- [
+          Ash.Query.Function.Contains,
+          Ash.Query.Function.StringStartsWith,
+          Ash.Query.Function.StringEndsWith,
+          AshArcadic.Functions.Like,
+          AshArcadic.Functions.ILike
+        ] do
+      assert {:error, %UnsupportedFilter{field: :amount}} =
+               translate_expr(string_fn(operator, :amount, "1"))
+    end
   end
 
   test "a range op on a :binary attr fails LOUD as UnsupportedFilter" do

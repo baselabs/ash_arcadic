@@ -86,6 +86,43 @@ defmodule AshArcadic.Integration.TraversalAggregateTest do
     assert s_admin.descendant_count == 3
   end
 
+  test "traversal extrema use numeric decimal comparison and honor authorized rows", %{
+    admin: admin
+  } do
+    source = create("s", "org1", "S", true)
+    minimum = Decimal.new("-100.001")
+    maximum = Decimal.new("9.999")
+
+    for {id, amount, visible} <- [
+          {"a", minimum, true},
+          {"b", maximum, true},
+          {"c", Decimal.new("10"), false},
+          {"d", nil, true}
+        ] do
+      Ash.create!(
+        TraversePolicyNode,
+        %{id: id, name: id, amount: amount, visible: visible},
+        tenant: "org1",
+        actor: @admin
+      )
+
+      edge(admin, "s", id, "org1")
+    end
+
+    loaded =
+      Ash.load!(source, [:descendant_min, :descendant_max], tenant: "org1", actor: @user)
+
+    assert loaded.descendant_min == minimum
+    assert loaded.descendant_max == maximum
+
+    opts = [tenant: "org1", actor: @admin]
+    assert {:error, _} = Ash.load(source, :descendant_sum, opts)
+    assert {:error, _} = Ash.load(source, :descendant_avg, opts)
+
+    leaf = Ash.get!(TraversePolicyNode, "a", opts)
+    assert Ash.load!(leaf, :descendant_min, opts).descendant_min == Decimal.new("0")
+  end
+
   test "tenant isolation: a cross-tenant node is not counted", %{admin: admin} do
     s = create("s", "org1", "S", true)
     create("a", "org1", "A", true)

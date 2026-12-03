@@ -99,18 +99,20 @@ defmodule AshArcadic.Query.WriteTest do
     assert {:error, %UnsupportedFilter{field: :org_id}} = Write.build_set(TenantP, cs, %{})
   end
 
-  test "resource IS threaded so Expression's sensitive/non-stored guard stays live" do
-    # amount is :decimal on CrudPerson: value_translatable (stored, non-sensitive) so it CLEARS the
-    # LHS target guard, then Expression.ref_ok? rejects the :decimal RHS ref (range-incomparable).
-    # Both guards — and hydrate_refs — key on the threaded resource; a resource-less %Query{} would
-    # fail hydration / bypass ref_ok?'s fail-safe (V2). So a reject here proves the REAL resource is
-    # threaded into build_set's working query.
-    cs =
-      atomic_cs(CrudPerson, %{id: "p1", amount: Decimal.new("1")}, %{},
-        amount: Ash.Expr.expr(amount)
-      )
+  test "atomics encode decimal literals and reject computed decimal targets and references" do
+    value = Decimal.new("12.340")
+    literal = %Ash.Query.Function.Type{arguments: [value, :decimal, []]}
 
-    assert {:error, %UnsupportedFilter{field: :amount}} = Write.build_set(CrudPerson, cs, %{})
+    assert {:ok, ["n.amount = $param1"], %{"param1" => key}} =
+             Write.atomic_fragments(CrudPerson, [amount: literal], %{})
+
+    assert key == AshArcadic.Cast.serialize_value(value, :decimal)
+
+    assert {:error, %UnsupportedFilter{field: :amount}} =
+             Write.atomic_fragments(CrudPerson, [amount: Ash.Expr.expr(age + 1)], %{})
+
+    assert {:error, %UnsupportedFilter{field: :amount}} =
+             Write.atomic_fragments(CrudPerson, [age: Ash.Expr.expr(amount + 1)], %{})
   end
 
   test "atomic SET targeting a SENSITIVE field fails closed value-free" do

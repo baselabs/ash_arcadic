@@ -10,6 +10,7 @@ defmodule AshArcadic.Schema.Migration do
 
   alias Arcadic.{Error, Schema, TransportError}
   alias AshArcadic.Identifier
+  alias AshArcadic.OrderedDecimal
   alias AshArcadic.Schema.Live
 
   @doc "Preflight all operations before changing schema."
@@ -39,6 +40,49 @@ defmodule AshArcadic.Schema.Migration do
       each(fields, &require_empty_property(conn, types, &1))
     end
     |> redact()
+  end
+
+  @doc "Verify ordered Decimal keys on the migration connection before recording the format change."
+  def ordered_decimals(conn, fields) do
+    with {:ok, rows} <- Schema.types(conn) do
+      types = MapSet.new(rows, & &1["name"])
+
+      each(fields, fn {label, name} ->
+        if MapSet.member?(types, label) do
+          field = quoted(name)
+
+          statement =
+            "SELECT #{field} AS stored FROM #{quoted(label)} WHERE #{field} IS NOT NULL " <>
+              "ORDER BY @rid SKIP :offset LIMIT :limit"
+
+          verify_decimal_page(conn, statement, 0)
+        else
+          :ok
+        end
+      end)
+    end
+    |> redact()
+  end
+
+  defp verify_decimal_page(conn, statement, offset) do
+    limit = 1_000
+
+    with {:ok, rows} <-
+           Arcadic.query(conn, statement, %{"offset" => offset, "limit" => limit},
+             language: "sql"
+           ),
+         :ok <- each(rows, &verify_decimal_row/1) do
+      if length(rows) == limit,
+        do: verify_decimal_page(conn, statement, offset + limit),
+        else: :ok
+    end
+  end
+
+  defp verify_decimal_row(row) do
+    case OrderedDecimal.decode(row["stored"]) do
+      {:ok, _} -> :ok
+      :error -> {:error, :invalid_decimal_encoding}
+    end
   end
 
   defp require_empty_property(conn, types, {label, name}) do
@@ -309,6 +353,7 @@ defmodule AshArcadic.Schema.Migration do
               :duplicate_index_keys,
               :populated_type,
               :populated_property,
+              :invalid_decimal_encoding,
               :required_property_has_nulls,
               :schema_type_mismatch,
               :schema_property_mismatch,

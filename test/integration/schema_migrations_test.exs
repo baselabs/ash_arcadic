@@ -8,8 +8,9 @@ defmodule AshArcadic.Integration.SchemaMigrationsTest do
   import ExUnit.CaptureIO
 
   alias Arcadic.{Conn, Schema, Server}
+  alias AshArcadic.Cast
   alias AshArcadic.DataLayer
-  alias AshArcadic.Schema.{Codegen, Target}
+  alias AshArcadic.Schema.{Codegen, Migration, Target}
   alias AshArcadic.Test.IntegrationClient
   alias Mix.Tasks.AshArcadic.Verify
 
@@ -182,6 +183,67 @@ defmodule AshArcadic.Integration.SchemaMigrationsTest do
     assert :ok = AshArcadic.DataLayer.tear_down(argv)
     refute type?(conn, "MigrationPerson")
     assert {:ok, true} = Server.database_exists?(conn, conn.database)
+  end
+
+  test "decimal format preflight checks every stored vertex and edge string without rebuilding indexes",
+       %{admin: conn} do
+    for statement <- [
+          "CREATE VERTEX TYPE DecimalMigrationVertex",
+          "CREATE EDGE TYPE DecimalMigrationEdge",
+          "CREATE PROPERTY DecimalMigrationVertex.amount STRING",
+          "CREATE PROPERTY DecimalMigrationEdge.weight STRING",
+          "CREATE INDEX ON DecimalMigrationVertex (amount) UNIQUE"
+        ] do
+      assert {:ok, _} = sql(conn, statement, %{})
+    end
+
+    fields = [{"DecimalMigrationVertex", "amount"}, {"DecimalMigrationEdge", "weight"}]
+    assert :ok = Migration.ordered_decimals(conn, fields)
+
+    for {scope, spelling} <- [{"one", "1.0"}, {"two", "1.00"}] do
+      assert {:ok, _} =
+               sql(
+                 conn,
+                 "INSERT INTO DecimalMigrationVertex SET scope = :scope, amount = :amount",
+                 %{
+                   "scope" => scope,
+                   "amount" => spelling
+                 }
+               )
+    end
+
+    key = Cast.serialize_value(Decimal.new(1), :decimal)
+    update = "UPDATE DecimalMigrationVertex SET amount = :amount WHERE scope = :scope"
+    assert {:error, :invalid_decimal_encoding} = Migration.ordered_decimals(conn, fields)
+    assert {:ok, _} = sql(conn, update, %{"amount" => key, "scope" => "one"})
+
+    # This is a global index. A tenant-by-tenant rewrite must detect the same
+    # prospective key on the other tenant before applying its update.
+    assert {:error, _} = sql(conn, update, %{"amount" => key, "scope" => "two"})
+    assert {:error, :invalid_decimal_encoding} = Migration.ordered_decimals(conn, fields)
+
+    other = Cast.serialize_value(Decimal.new(2), :decimal)
+    assert {:ok, _} = sql(conn, update, %{"amount" => other, "scope" => "two"})
+
+    indexes = Schema.indexes!(conn, type: "DecimalMigrationVertex")
+
+    Arcadic.command!(
+      conn,
+      "MATCH (a:DecimalMigrationVertex {scope: 'one'}), " <>
+        "(b:DecimalMigrationVertex {scope: 'two'}) " <>
+        "CREATE (a)-[:DecimalMigrationEdge {weight: '1.0'}]->(b)"
+    )
+
+    assert {:error, :invalid_decimal_encoding} = Migration.ordered_decimals(conn, fields)
+
+    Arcadic.command!(
+      conn,
+      "MATCH ()-[e:DecimalMigrationEdge]->() SET e.weight = $key",
+      %{"key" => key}
+    )
+
+    assert :ok = Migration.ordered_decimals(conn, fields)
+    assert indexes == Schema.indexes!(conn, type: "DecimalMigrationVertex")
   end
 
   test "--target selects rollback and drop, and unmanaged schema blocks owned drop", %{

@@ -35,12 +35,53 @@ fields are rejected.
 
 Temporal comparisons convert stored and parameter values to the native
 ArcadeDB temporal type. Compound expressions on the temporal side of the
-comparison are unsupported. Decimal storage preserves exact values as text.
-Use integer minor units when money needs numeric range comparisons or sort.
+comparison are unsupported.
 
-Order by stored integers, floats, booleans, strings, UUIDs, dates, or datetime
-and time values. Binary, decimal, and composite storage is unordered for
+Order by stored integers, floats, decimals, booleans, strings, UUIDs, dates,
+or datetime and time values. Binary and composite storage is unordered for
 AshArcadic sorts. Use Ash's nil-placement sort qualifiers where needed.
+
+### Scalar Decimal storage
+
+Stored scalar decimals support numeric equality, inequality, membership, range
+comparisons, sorting, keysets, distinct grouping, and exact minimum, maximum,
+and first aggregates. The unique index and upsert identity for a decimal
+property treat numerically equal inputs as the same key.
+
+A round trip canonicalizes display scale and zero sign. For example,
+`12.340` reads as `12.34`, `1E+2` reads as `100`, and `-0.00` reads as
+`0`. Use a separate attribute if the display scale carries meaning. Decimal
+keys are opaque to raw ArcadeDB tools. Use AshArcadic to write, filter, and
+decode them. A bound raw decimal spelling differs from the stored key.
+Arrays, maps, and terms keep their existing storage representations.
+
+AshArcadic refuses decimal sum and average and excludes decimal operands
+from Cypher arithmetic and general functions, including string functions.
+Treat the keys as opaque in raw SQL and Cypher as well. Computed atomic
+assignments to decimal properties are unsupported. Typed literal atomic
+assignments use the same encoder as other writes.
+
+#### Stored key grammar
+
+The ASCII key starts with `!`, followed by `0` for negative values, `1`
+for zero, or `2` for positive values. Zero has no suffix. A nonzero
+suffix encodes the adjusted base-ten exponent followed by the coefficient
+digits without leading or trailing zeroes and a final `/`. The adjusted
+exponent is the Decimal exponent plus its original coefficient digit count
+minus one.
+
+The exponent has a `0` tag for negative and a `1` tag for nonnegative.
+After the tag, encode its absolute value as one `1` per magnitude digit,
+a `0` separator, and the magnitude digits. For a negative exponent, reflect
+each character after the exponent tag by subtracting its ASCII code from
+105. For a negative decimal, reflect the entire suffix the same way, including
+its exponent tag and terminator. For example, `1` has key `!211001/`.
+
+The decimal codec bounds the number of zeroes expanded into an integer
+coefficient at 6,178. ArcadeDB's property, request, and index page limits
+also apply to the encoded value. Legacy spellings use `-?[0-9]+(\.[0-9]+)?`
+over the entire value. See [Migrate scalar decimals](../../how-to/upgrading.md#migrate-scalar-decimals)
+before upgrading a populated database.
 
 ## Page results
 

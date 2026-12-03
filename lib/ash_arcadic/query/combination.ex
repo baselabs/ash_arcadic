@@ -63,6 +63,7 @@ defmodule AshArcadic.Query.Combination do
     Enum.reject(acc, &MapSet.member?(keys, pk_key(&1, pk)))
   end
 
+  # Branch records are decoded by Cast, so decimal PKs already share a canonical shape.
   defp pk_key(record, pk_fields), do: Enum.map(pk_fields, &Map.get(record, &1))
 
   @doc false

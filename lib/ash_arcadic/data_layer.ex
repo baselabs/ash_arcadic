@@ -352,8 +352,8 @@ defmodule AshArcadic.DataLayer do
   # Ash asks {:sort, Ash.Type.storage_type(type)}. Sortability is an ALLOWLIST of storage types with
   # a total order ArcadeDB compares correctly (Cast.orderable_storage?/1 — shared with the range/keyset
   # filter guard, so sort and range stay symmetric). Everything else fails CLOSED →
-  # Ash.Error.Query.UnsortableField: :binary (base64 not byte-order-preserving), :decimal (exact
-  # string, lexicographic ≠ numeric), the composites :map/{:array,_} (no total order — a keyset over
+  # Ash.Error.Query.UnsortableField: :binary (base64 does not preserve byte order) and
+  # the composites :map/{:array,_} (no total order — a keyset over
   # one silently TRUNCATES, the cross-vendor F2 catch), :vector (order by DISTANCE via vector search,
   # never the raw vector), :duration, and ANY unknown/custom storage (the delta-review catch — a
   # denylist here would silently admit every future non-orderable storage).
@@ -692,14 +692,13 @@ defmodule AshArcadic.DataLayer do
   @impl true
   # DISTINCT scoping path — fails CLOSED. Through the Ash API, Ash.Query.distinct/2 gates on the bare
   # can?(:distinct) atom AND runs Sort.process, whose type_sortable? check already rejects
-  # :binary/:decimal storage upstream via can?({:sort, storage}) (deps/ash sort.ex:255/449;
-  # live-probed: UnsortableField for :secret/:amount) — but it ACCEPTS a `skip`-ped attribute
+  # binary storage upstream via can?({:sort, storage}), but it accepts a skipped attribute
   # (live-probed) and turns calc names into %Calculation{} structs. So this guard is the SOLE defense
   # for the NON-STORED class (n.<f> is null → wrong grouping) and the calc/rel STRUCT class (not
   # renderable as n.<f>, symmetric with sort_clause's :expression reject and calc_supported?/2). The
   # `sensitive` reject (AshCloak random-IV ciphertext never dedups equal plaintext → a correctness
   # bug, not just a leak) is defense-in-depth: sensitive ⇒ binary-storage-or-skipped (verifier), both
-  # rejected en route, so it fires only on a direct data-layer call. A :binary/:decimal distinct
+  # rejected en route, so it fires only on a direct data-layer call. A binary distinct
   # FIELD is accepted HERE (dedup is equality, byte order irrelevant) — unreachable via the Ash API.
   # Accepted entries are stashed NORMALIZED ({name, dir}) so the render never sees a struct field.
   def distinct(%AshArcadic.Query{} = query, distinct, resource) do
@@ -711,8 +710,7 @@ defmodule AshArcadic.DataLayer do
 
   @impl true
   # DISTINCT-SORT scoping path — picks WHICH representative row survives per distinct group. Same
-  # entry-shape guard PLUS the :binary/:decimal reject the record-read sort path applies (base64 order
-  # != byte order; lexicographic decimal != numeric → a silently wrong representative). Unlike
+  # entry-shape guard plus the storage ordering guard from the record-read sort path. Unlike
   # distinct/sort, Ash.Query.distinct_sort/3 does NOT run Sort.process (query.ex:4293 appends raw
   # entries — no upstream type_sortable?/field-existence gate), so this guard is the SOLE
   # storage/class defense on the distinct_sort path. Reuses the can?({:sort, storage}) sortability
@@ -799,8 +797,7 @@ defmodule AshArcadic.DataLayer do
     end
   end
 
-  # Reuses the record-read sort's storage-sortability decision (can?({:sort, storage})): :binary and
-  # :decimal are false (base64/lexicographic order is not the value order), everything else true.
+  # Reuses the record-read sort's storage-sortability decision.
   defp sortable_storage?(resource, name) do
     {type, constraints} = Map.fetch!(Info.attribute_types(resource), name)
     can?(resource, {:sort, Ash.Type.storage_type(type, constraints)})
@@ -1266,14 +1263,7 @@ defmodule AshArcadic.DataLayer do
     {m, f, a} = Ash.Resource.Info.multitenancy_parse_attribute(resource)
     raw = apply(m, f, [Ash.ToTenant.to_tenant(tenant, resource) | a])
 
-    # SERIALIZE to the STORED representation (CV-1) — the write path stores the discriminator via
-    # Cast.serialize_value (Base64 for a :binary type) and the flat read binds the same
-    # (filter.ex cast_value → Cast.serialize_value); this predicate must match. DEFENSIVE PARITY:
-    # the only type where serialize ≠ raw ON THE WIRE is :binary, which ValidateMultitenancyAttr
-    # COMPILE-FORBIDS as a discriminator ("plaintext comparator"); every other reachable type
-    # coincides (string/uuid/integer identity; date/datetime/decimal share a Jason encoder). So this
-    # is a no-op for every ALLOWED discriminator today — kept for correctness and to stay closed if
-    # that verifier ever changes. See project memory vector_search_self_injection_and_stash_validation.
+    # Use the same typed discriminator as writes and flat reads.
     value = Cast.serialize_value(raw, Info.attribute_types(resource)[attr])
     attr_name = validated_property(resource, attr)
     {"n.#{attr_name} = $vtenant", %{"vtenant" => value}}

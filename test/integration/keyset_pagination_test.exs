@@ -271,7 +271,7 @@ defmodule AshArcadic.Integration.KeysetPaginationTest do
   end
 
   # === Task 3: fail-closed paths (F3) — TWO mechanisms, TWO error types (a single "S6 rejects all
-  # three" test would be vacuous for binary/decimal, which are stopped EARLIER at the sort gate). ===
+  # three" test would be vacuous for binary, which is stopped EARLIER at the sort gate). ===
 
   test "fail-closed (sort gate): a keyset over a :binary sort field is rejected UnsortableField" do
     seed("x", "org1", %{score: 1})
@@ -285,23 +285,24 @@ defmodule AshArcadic.Integration.KeysetPaginationTest do
            )
   end
 
-  test "fail-closed (sort gate): a keyset over a :decimal sort field is rejected UnsortableField" do
-    seed("x", "org1", %{score: 1})
+  test "keysets page through equal decimal spellings and nil without gaps" do
+    for {id, amount} <- [{"a", "2.00"}, {"b", "-10.5"}, {"c", "2.0"}, {"d", "10"}] do
+      seed(id, "org1", %{amount: Decimal.new(amount)})
+    end
 
-    assert {:error, error} =
-             KeysetDoc
-             |> Ash.Query.sort(amount: :asc)
-             |> Ash.read(tenant: "org1", page: [limit: 2])
+    seed("e", "org1", %{})
+    seed("foreign", "org2", %{amount: Decimal.new("2")})
 
-    assert Enum.any?(
-             List.wrap(error) ++ List.wrap(Map.get(error, :errors)),
-             &match?(%Ash.Error.Query.UnsortableField{field: :amount}, &1)
-           )
+    assert ["b", "a", "c", "d", "e"] ==
+             keyset_walk(Ash.Query.sort(KeysetDoc, amount: :asc, id: :asc), "org1", 2)
+
+    assert ["e", "d", "a", "c", "b"] ==
+             keyset_walk(Ash.Query.sort(KeysetDoc, amount: :desc, id: :asc), "org1", 2)
   end
 
   # Cross-vendor F2: a COMPOSITE-typed sort (`:map` / `{:array, _}`) has no total order, so a keyset
   # over it would SILENTLY truncate (page 1 returns, page 2 empty while rows remain). It must fail
-  # closed at the sort gate — UnsortableField — like binary/decimal, never silently mis-page.
+  # closed at the sort gate — UnsortableField — like binary, never silently mis-page.
   test "fail-closed (sort gate): a keyset over a :map sort field is rejected UnsortableField" do
     for {id, p} <- [{"x", %{"k" => 1}}, {"y", %{"k" => 2}}, {"z", %{"k" => 3}}],
         do: seed(id, "org1", %{payload: p})

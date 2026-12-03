@@ -2,6 +2,11 @@
 #
 # SPDX-License-Identifier: MIT
 
+defmodule AshArcadic.Test.DecimalTenantIdentifier do
+  @moduledoc false
+  use Ash.Type.NewType, subtype_of: :decimal
+end
+
 defmodule AshArcadic.DataLayer.Verifiers.ValidateMultitenancyAttrTest do
   use ExUnit.Case, async: true
   import Spark.Test, only: [assert_dsl_error: 2, refute_dsl_errors: 1]
@@ -64,6 +69,34 @@ defmodule AshArcadic.DataLayer.Verifiers.ValidateMultitenancyAttrTest do
       end
 
     assert err.message =~ "binary-storage"
+  end
+
+  test "an attribute discriminator cannot have decimal storage through a NewType" do
+    err =
+      assert_dsl_error %Spark.Error.DslError{path: [:multitenancy, :attribute]} do
+        defmodule Elixir.AshArcadic.Test.MtDecimal do
+          use Ash.Resource,
+            domain: AshArcadic.Test.Domain,
+            validate_domain_inclusion?: false,
+            data_layer: AshArcadic.DataLayer
+
+          arcade do
+            client(AshArcadic.Test.MockClient)
+          end
+
+          attributes do
+            uuid_primary_key :id
+            attribute :org_id, AshArcadic.Test.DecimalTenantIdentifier
+          end
+
+          multitenancy do
+            strategy :attribute
+            attribute :org_id
+          end
+        end
+      end
+
+    assert err.message =~ "must not use decimal storage"
   end
 
   test "a plaintext, non-skipped :attribute discriminator compiles clean" do

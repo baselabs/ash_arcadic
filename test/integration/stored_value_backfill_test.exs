@@ -5,6 +5,7 @@
 defmodule AshArcadic.Integration.StoredValueBackfillTest do
   use AshArcadic.Test.IntegrationCase
 
+  alias AshArcadic.Cast
   alias AshArcadic.StoredValueBackfill
   alias AshArcadic.Test.IntegrationClient
   alias AshArcadic.Test.OrgRef
@@ -19,6 +20,13 @@ defmodule AshArcadic.Integration.StoredValueBackfillTest do
       client(IntegrationClient)
       sensitive([:ciphertext])
       skip([:virtual])
+
+      edge :weight do
+        label :BackfillWeight
+        destination __MODULE__
+        properties weight: :decimal
+        identity [:weight]
+      end
     end
 
     multitenancy do
@@ -33,6 +41,7 @@ defmodule AshArcadic.Integration.StoredValueBackfillTest do
       attribute :blobs, {:array, :binary}, public?: true
       attribute :details, :map, constraints: [fields: [body: [type: :binary]]], public?: true
       attribute :badge, StoredType, public?: true
+      attribute :amount, :decimal, source: :stored_amount, public?: true
       attribute :ciphertext, :binary
       attribute :virtual, :term
     end
@@ -58,6 +67,7 @@ defmodule AshArcadic.Integration.StoredValueBackfillTest do
     attributes do
       attribute :id, :string, primary_key?: true, allow_nil?: false, public?: true
       attribute :payload, :term, public?: true
+      attribute :amount, :decimal, public?: true
     end
 
     actions do
@@ -137,13 +147,127 @@ defmodule AshArcadic.Integration.StoredValueBackfillTest do
     on_exit(fn -> Arcadic.Server.drop_database(admin, database) end)
 
     conn = Arcadic.with_database(admin, database)
-    rid = insert(conn, "BackfillContextNode", %{"id" => "context", "payload" => 42})
-    source = &lookup(%{rid => %{payload: {:legacy, 42}}}, &1, &2)
+
+    rid =
+      insert(conn, "BackfillContextNode", %{"id" => "context", "payload" => 42, "amount" => "1.0"})
+
+    source = &lookup(%{rid => %{payload: {:legacy, 42}, amount: {:legacy, "1.0"}}}, &1, &2)
+    fields = [:payload, :amount]
+
+    assert {:ok, %{scanned: 1, records: 1, properties: 2}} =
+             StoredValueBackfill.run(ContextNode, fields, tenant: tenant, source: source)
+
+    assert %{payload: 42, amount: amount} = Ash.get!(ContextNode, "context", tenant: tenant)
+    assert amount == Decimal.new(1)
+  end
+
+  test "a populated decimal alias can resume after a later page rejects a malformed value", %{
+    admin: admin
+  } do
+    for sql <- [
+          "CREATE VERTEX TYPE BackfillNode IF NOT EXISTS",
+          "CREATE PROPERTY BackfillNode.stored_amount IF NOT EXISTS STRING",
+          "CREATE INDEX ON BackfillNode (stored_amount) UNIQUE NULL_STRATEGY SKIP"
+        ] do
+      Arcadic.command!(admin, sql, %{}, language: "sql")
+    end
+
+    for id <- ["first", "second"] do
+      insert(admin, "BackfillNode", %{
+        "id" => id,
+        "org_id" => "resume",
+        "stored_amount" => "0#{id}"
+      })
+    end
+
+    query =
+      "MATCH (n:BackfillNode {org_id: $scope}) " <>
+        "RETURN elementId(n) AS rid, n.stored_amount AS amount ORDER BY rid"
+
+    params = %{"scope" => "resume"}
+    assert [%{"rid" => first}, %{"rid" => second}] = Arcadic.query!(admin, query, params)
+
+    restore = fn rid, text ->
+      Arcadic.command!(
+        admin,
+        "MATCH (n:BackfillNode) WHERE elementId(n) = $rid SET n.stored_amount = $text",
+        %{"rid" => rid, "text" => text}
+      )
+    end
+
+    restore.(first, "1.00")
+    restore.(second, "2E0")
+    opts = [tenant: "resume", batch_size: 1]
+    old = %{first => "1.00", second => "2E0"}
+    source = fn rid, :amount -> {:legacy, Map.fetch!(old, rid)} end
+
+    assert {:error, :invalid_value} =
+             StoredValueBackfill.run(Node, [:amount], [source: source, dry_run?: true] ++ opts)
+
+    assert [%{"amount" => "1.00"}, %{"amount" => "2E0"}] = Arcadic.query!(admin, query, params)
+
+    assert {:error, :invalid_value} =
+             StoredValueBackfill.run(Node, [:amount], [source: source] ++ opts)
+
+    assert [%{"amount" => key}, %{"amount" => "2E0"}] = Arcadic.query!(admin, query, params)
+    assert key == Cast.serialize_value(Decimal.new(1), :decimal)
+
+    restore.(second, "2.00")
+    old = %{old | second => "2.00"}
+    source = fn rid, :amount -> {:legacy, Map.fetch!(old, rid)} end
+    opts = [source: source] ++ opts
+
+    assert {:ok, %{scanned: 2, records: 1, properties: 1}} =
+             StoredValueBackfill.run(Node, [:amount], opts)
+
+    assert {:ok, %{scanned: 2, records: 0, properties: 0}} =
+             StoredValueBackfill.run(Node, [:amount], opts)
+
+    for {rid, spelling} <- old, do: restore.(rid, spelling)
+    assert [%{"amount" => "1.00"}, %{"amount" => "2.00"}] = Arcadic.query!(admin, query, params)
+  end
+
+  test "backfills declared edge decimals by RID while respecting tenant scope", %{admin: admin} do
+    ids =
+      for tenant <- ["local", "external"], into: %{} do
+        for id <- ["source", "dest"] do
+          insert(admin, "BackfillNode", %{"id" => id, "org_id" => tenant})
+        end
+
+        params = %{"scope" => tenant, "weight" => "12.340"}
+
+        assert [%{"rid" => rid}] =
+                 Arcadic.command!(
+                   admin,
+                   "MATCH (a:BackfillNode {id: 'source', org_id: $scope}), " <>
+                     "(b:BackfillNode {id: 'dest', org_id: $scope}) " <>
+                     "CREATE (a)-[e:BackfillWeight {org_id: $scope, weight: $weight}]->(b) " <>
+                     "RETURN elementId(e) AS rid",
+                   params
+                 )
+
+        {tenant, rid}
+      end
+
+    source = fn rid, :weight ->
+      if rid == ids["local"], do: {:legacy, "12.340"}, else: :unknown
+    end
+
+    opts = [edge: :weight, tenant: "local", source: source]
 
     assert {:ok, %{scanned: 1, records: 1, properties: 1}} =
-             StoredValueBackfill.run(ContextNode, [:payload], tenant: tenant, source: source)
+             StoredValueBackfill.run(Node, [:weight], opts)
 
-    assert %{payload: 42} = Ash.get!(ContextNode, "context", tenant: tenant)
+    assert {:ok, %{scanned: 1, records: 0, properties: 0}} =
+             StoredValueBackfill.run(Node, [:weight], opts)
+
+    key = Cast.serialize_value(Decimal.new("12.34"), :decimal)
+
+    assert [%{"value" => "12.340"}, %{"value" => ^key}] =
+             Arcadic.query!(
+               admin,
+               "MATCH ()-[e:BackfillWeight]->() RETURN e.weight AS value ORDER BY e.org_id"
+             )
   end
 
   defp seed_legacy(admin, id) do

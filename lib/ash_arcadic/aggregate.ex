@@ -234,13 +234,7 @@ defmodule AshArcadic.Aggregate do
          %Ash.Query.Aggregate{kind: :first, query: %{sort: [_ | _] = sort}},
          resource
        ) do
-    order =
-      Enum.map_join(sort, ", ", fn {field, dir} ->
-        d = if dir == :desc, do: "DESC", else: "ASC"
-        "n.#{ident(Info.property_name(resource, field))} #{d}"
-      end)
-
-    " WITH n ORDER BY #{order}"
+    " WITH n " <> Enum.join(Query.build_order_by(sort, resource))
   end
 
   defp order_prefix(_agg, _resource), do: ""

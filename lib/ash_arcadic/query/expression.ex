@@ -107,7 +107,8 @@ defmodule AshArcadic.Query.Expression do
         %Ash.Query.Ref{attribute: %Ash.Query.Calculation{} = calc},
         %Query{resource: r} = query
       ) do
-    if Ash.Resource.Calculation.has_expression?(calc.module) do
+    if Ash.Resource.Calculation.has_expression?(calc.module) and
+         not Cast.decimal_storage?(calc.type, calc.constraints || []) do
       case Ash.Filter.hydrate_refs(
              Ash.Resource.Calculation.expression(calc.module, calc.opts, calc.context),
              %{resource: r, public?: false}
@@ -149,8 +150,19 @@ defmodule AshArcadic.Query.Expression do
   # dynamically typed and the inner translation already yields the correct runtime scalar (Div forces
   # toFloat; +/-/* stay numeric; concat stays string), so translate the inner expression and DROP the
   # cast. Value-free on failure — the inner recurse re-applies every Ref/aggregate/sensitive guard.
-  def translate(%Ash.Query.Function.Type{arguments: [inner | _]}, query),
-    do: translate(inner, query)
+  def translate(%Ash.Query.Function.Type{arguments: [inner | _]} = cast, query) do
+    case Ash.Expr.determine_type(cast) do
+      {:ok, {type, constraints}} ->
+        if Cast.decimal_storage?(type, constraints || []) do
+          {:error, unsupported(Ash.Query.Function.Type, nil)}
+        else
+          translate(inner, query)
+        end
+
+      :error ->
+        translate(inner, query)
+    end
+  end
 
   # Single-argument string/math functions with a 1:1 ArcadeDB mapping.
   def translate(%mod{arguments: [inner]}, query) when is_map_key(@unary_fns, mod) do
@@ -267,18 +279,19 @@ defmodule AshArcadic.Query.Expression do
   defp literal_token(char) when char in @regex_metacharacters, do: <<?\\, char::utf8>>
   defp literal_token(char), do: <<char::utf8>>
 
-  # Shared value-Ref guard: stored & not sensitive (Info.value_translatable_field?/2) AND
-  # range-comparable storage (rejects :binary base64 + :decimal exact-string — Cypher value ops
-  # over either are wrong; D27). Ash already type-checks operands per operator (Plus→numbers,
-  # Concat→strings), so this need not re-check numeric-vs-string.
+  # Decimal keys can be compared by the scalar filter path, but cannot be
+  # exposed as operands to Cypher calculations or functions.
   # `value_translatable_field?`/`stored_field?` RAISE on a non-arcade / nil resource, and translate is
   # reachable with a resource-less query (a changeset_where pre-thread, a bare test fixture) — so mirror
   # `Filter.filterable_field?/2`'s fail-safe: an unknown resource is not rejected (the write path threads
   # the real resource, where the guard actually fires). Never raises (value-free).
   defp ref_ok?(resource, %Ash.Resource.Attribute{name: name, type: type, constraints: constraints}) do
-    not (is_atom(resource) and not is_nil(resource) and Ash.Resource.Info.resource?(resource)) or
-      (Info.value_translatable_field?(resource, name) and
-         Cast.range_comparable?(type, constraints))
+    constraints = constraints || []
+
+    not Cast.decimal_storage?(type, constraints) and
+      (not Ash.Resource.Info.resource?(resource) or
+         (Info.value_translatable_field?(resource, name) and
+            Cast.range_comparable?(type, constraints)))
   end
 
   defp unsupported(op, field), do: UnsupportedFilter.exception(operator: op, field: field)

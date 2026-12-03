@@ -117,6 +117,40 @@ defmodule AshArcadic.Integration.KeyedEdgeTest do
     assert placements(admin, "C") == before
   end
 
+  test "typed edge identity and endpoints match across decimal scale spellings", %{admin: admin} do
+    resource = AshArcadic.Test.DecimalIdentity
+    opts = [tenant: "one"]
+    source = Ash.create!(resource, %{id: Decimal.new("1.00"), name: "source"}, opts)
+    Ash.create!(resource, %{id: Decimal.new("-2.0"), name: "destination"}, opts)
+
+    for {destination, weight} <- [{"-2.00", "10.0"}, {"-2", "10.000"}] do
+      Ash.update!(
+        source,
+        %{destination: Decimal.new(destination), weight: Decimal.new(weight)},
+        [action: :link] ++ opts
+      )
+    end
+
+    key = AshArcadic.Cast.serialize_value(Decimal.new("10"), :decimal)
+
+    assert [%{"weight" => ^key}] =
+             Arcadic.query!(
+               admin,
+               "MATCH ()-[e:DecimalIdentityLink]->() RETURN e.weight AS weight"
+             )
+
+    source = %{source | id: Decimal.new("1.000")}
+    assert [%{name: "destination"}] = Ash.load!(source, :links, opts).links
+
+    Ash.update!(
+      source,
+      %{destination: Decimal.new("-2.000"), weight: Decimal.new("10.00")},
+      [action: :unlink] ++ opts
+    )
+
+    assert [] = Ash.load!(source, :links, opts).links
+  end
+
   defp placements(admin, key), do: Enum.filter(edges(admin), &(elem(&1, 2) == key))
 
   defp link(source, action, destination, key) do

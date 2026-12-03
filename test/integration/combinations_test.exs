@@ -53,6 +53,35 @@ defmodule AshArcadic.Integration.CombinationsTest do
     refute "z" in ids(records)
   end
 
+  test "decimal comparison and distinct agree across combination branch orders" do
+    resource = AshArcadic.Test.KeysetDoc
+    one = Decimal.new("1.000")
+
+    for {id, amount} <- [{"a", "1.0"}, {"b", "1.00"}, {"c", "10"}, {"d", "2"}] do
+      Ash.create!(resource, %{id: id, amount: Decimal.new(amount)}, tenant: "one")
+    end
+
+    equal = Ash.Expr.expr(amount == ^one)
+    at_least = Ash.Expr.expr(amount >= ^one)
+
+    for {left, right} <- [{equal, at_least}, {at_least, equal}] do
+      for operation <- [:union, :union_all] do
+        rows =
+          resource
+          |> Ash.Query.combination_of([
+            Combination.base(filter: left, limit: 10),
+            apply(Combination, operation, [[filter: right]])
+          ])
+          |> Ash.Query.distinct([:amount])
+          |> Ash.Query.distinct_sort(id: :asc)
+          |> Ash.Query.sort(amount: :asc)
+          |> Ash.read!(tenant: "one")
+
+        assert Enum.map(rows, & &1.id) == ["a", "d", "c"]
+      end
+    end
+  end
+
   test "native UNION ALL keeps duplicates (:attribute)" do
     seed_attr("org1", [{"a", "eng", 20}, {"b", "eng", 20}])
 

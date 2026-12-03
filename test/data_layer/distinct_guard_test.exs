@@ -25,9 +25,7 @@ defmodule AshArcadic.DataLayer.DistinctGuardTest do
     assert Exception.message(err) =~ "secret"
   end
 
-  test "distinct on a :decimal field is accepted at this layer (dedup is equality; Ash rejects it upstream)" do
-    # Through Ash.Query.distinct/2 this entry never arrives (Sort.process → type_sortable? →
-    # UnsortableField, live-probed); at the data layer dedup is equality, so byte order is irrelevant.
+  test "distinct on a decimal field groups by canonical keys" do
     assert {:ok, %Query{distinct: [{:amount, :asc}]}} =
              DL.distinct(q(), [{:amount, :asc}], AshArcadic.Test.Basic)
   end
@@ -123,8 +121,8 @@ defmodule AshArcadic.DataLayer.DistinctGuardTest do
              DL.distinct_sort(q(), [{:secret, :asc}], AshArcadic.Test.Basic)
   end
 
-  test "distinct_sort on a :decimal field fails closed (lexicographic != numeric)" do
-    assert {:error, %QueryFailed{}} =
-             DL.distinct_sort(q(), [{:amount, :asc}], AshArcadic.Test.Basic)
+  test "distinct_sort can order decimal representatives" do
+    assert {:ok, %Query{distinct_sort: [{:amount, :desc_nils_last}]}} =
+             DL.distinct_sort(q(), [{:amount, :desc_nils_last}], AshArcadic.Test.Basic)
   end
 end

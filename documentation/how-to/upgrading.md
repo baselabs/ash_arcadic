@@ -172,6 +172,51 @@ or disagrees with the live value. The property `["YWJj"]` can represent legacy b
 4. Retry with the same snapshot if a later page fails. Each page commits independently.
    Verify the counts and reads through Ash, then resume application and CDC writes.
 
+## Migrate scalar decimals
+
+Scalar decimal properties use [ordered keys](../topics/queries/reads.md#scalar-decimal-storage).
+Re-encode existing scalar decimal properties, including typed edge properties,
+before starting a new application version. Attribute-based tenant identifiers
+must use stable storage. Migrate a decimal tenant discriminator to a supported
+type under the old version while preserving each tenant's identity.
+
+1. Pause reads, writes, and CDC consumers on every serving route. Preserve the
+   CDC checkpoint, take a consistent backup, and capture the old property bytes
+   by database, resource or edge, tenant, RID, and field. Inventory physical
+   aliases, external labels and indexes, primary keys, and unique identities.
+2. Run trusted maintenance code with the upgraded dependency. Dry-run
+   `AshArcadic.StoredValueBackfill.run/3` on every resource and tenant route.
+   For a decimal edge, also pass `edge: edge_name` and select its declared
+   property names. Use the same routing context as the application. Supply
+   `{:legacy, old_text}` for built-in decimals, or
+   `{:ok, old_text, typed_value}` for a custom type. The backfill validates the
+   whole legacy spelling and checks that typed evidence encodes the same value.
+3. Before writing, compare all prospective unique tuples using the ordered keys
+   for changed members and the existing values for other members. Use the
+   full scope and null policy of each index, including external and cross-tenant
+   indexes. A dry run validates only its route and does not establish tuple
+   uniqueness. Check snapshot coverage by RID, including expected non-null
+   values. Resolve malformed data, unsupported routes, and collisions under
+   the application's identity rules before starting any rewrite.
+4. Run the same backfill with `dry_run?: false`. Each page commits independently.
+   If a page fails or its commit reply is lost, keep serving traffic offline
+   and retry with the original evidence. The backfill skips already converted
+   values that match that evidence.
+5. Require zero changes on a second pass and verify RID coverage, schema and
+   indexes, and numeric reads. For managed history, generate an explicit
+   migration with `mix ash_arcadic.generate_migrations --name ordered_decimals --allow-data-change`.
+   The encoding-only change keeps the existing `STRING` declarations and
+   indexes. Its up step checks for canonical values through the migration
+   connection. Author the reverse step and its preflight if the deployment
+   supports reversal. Apply through `mix ash.migrate` or
+   `AshArcadic.Schema.migrate_all/1` before resuming traffic and CDC.
+6. For an interrupted migration, verify its recorded direction and database
+   effects before calling `Arcadic.Migrator.resolve/4` in the same namespace.
+   Restore the backup or reverse from verified old bytes before starting the
+   old application. Canonical values cannot recover display scale or zero
+   sign. If new writes occurred, account for them before restoring old bytes
+   or refuse reversal when that evidence is unavailable.
+
 ## Migrate embedded maps
 
 Check for map properties stored as embedded documents. They still read

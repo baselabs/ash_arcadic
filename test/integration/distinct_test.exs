@@ -63,6 +63,23 @@ defmodule AshArcadic.Integration.DistinctTest do
     assert Enum.map(limited, &{&1.name, &1.amount}) == [{"Bo", 5}]
   end
 
+  test "distinct groups canonical decimals and chooses representatives by numeric order" do
+    resource = AshArcadic.Test.KeysetDoc
+
+    for {id, amount, score} <- [{"a", "2.00", 2}, {"b", "2.0", 10}, {"c", "10", 1}] do
+      Ash.create!(resource, %{id: id, amount: Decimal.new(amount), score: score}, tenant: "one")
+    end
+
+    rows =
+      resource
+      |> Ash.Query.distinct([:amount])
+      |> Ash.Query.distinct_sort(score: :desc)
+      |> Ash.Query.sort(amount: :asc)
+      |> Ash.read!(tenant: "one")
+
+    assert Enum.map(rows, & &1.id) == ["b", "c"]
+  end
+
   test ":context distinct dedups within the tenant database", %{t_ctx: t_ctx} do
     for {id, name} <- [{"c1", "X"}, {"c2", "X"}, {"c3", "Y"}] do
       ContextDoc

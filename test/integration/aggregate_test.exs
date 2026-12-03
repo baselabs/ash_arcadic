@@ -115,6 +115,34 @@ defmodule AshArcadic.Integration.AggregateTest do
     end
   end
 
+  test "decimal min, max, first, list and defaults preserve exact values" do
+    resource = AshArcadic.Test.KeysetDoc
+    low = Decimal.new("9007199254740992.01")
+    high = Decimal.new("9007199254740992.02")
+    opts = [tenant: "decimal-totals"]
+
+    for {id, amount} <- [{"a", high}, {"b", low}, {"n", nil}] do
+      Ash.create!(resource, %{id: id, amount: amount}, opts)
+    end
+
+    assert {:ok, ^low} = Ash.min(resource, :amount, opts)
+    assert {:ok, ^high} = Ash.max(resource, :amount, opts)
+
+    assert {:ok, %{first: ^high}} =
+             Ash.aggregate(
+               resource,
+               {:first, :first, field: :amount, query: [sort: [amount: :desc]]},
+               opts
+             )
+
+    assert {:ok, amounts} = Ash.list(resource, :amount, opts)
+    assert Enum.sort(amounts, Decimal) == [low, high]
+
+    assert {:ok, ^low} = Ash.min(resource, :amount, tenant: "empty", default: low)
+    assert {:error, _} = Ash.sum(resource, :amount, opts)
+    assert {:error, _} = Ash.avg(resource, :amount, opts)
+  end
+
   describe "fail-closed tenancy" do
     test ":context aggregate with a BLANK tenant errors (never the base DB)" do
       # Ash core short-circuits a blank :context tenant with Ash.Error.Invalid.TenantRequired

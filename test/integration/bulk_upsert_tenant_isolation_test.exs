@@ -46,6 +46,35 @@ defmodule AshArcadic.Integration.BulkUpsertTenantIsolationTest do
     on_exit(fn -> :telemetry.detach(handler_id) end)
   end
 
+  test "bulk upsert shares decimal identity within each tenant tuple", %{admin: admin} do
+    resource = AshArcadic.Test.DecimalIdentity
+
+    for sql <- [
+          "CREATE VERTEX TYPE DecimalIdentity",
+          "CREATE PROPERTY DecimalIdentity.id STRING",
+          "CREATE PROPERTY DecimalIdentity.scope STRING",
+          "CREATE INDEX ON DecimalIdentity (id, scope) UNIQUE"
+        ] do
+      Arcadic.command!(admin, sql, %{}, language: "sql")
+    end
+
+    Ash.create!(resource, %{id: Decimal.new("1.00"), name: "foreign"}, tenant: "other")
+
+    for {id, name} <- [{"1.0", "create"}, {"1.000", "update"}] do
+      assert %Ash.BulkResult{status: :success} =
+               Ash.bulk_create([%{id: Decimal.new(id), name: name}], resource, :upsert,
+                 upsert?: true,
+                 upsert_fields: [:name],
+                 tenant: "selected",
+                 return_errors?: true
+               )
+    end
+
+    assert [%{name: "foreign"}] = Ash.read!(resource, tenant: "other")
+    assert [%{name: "update", id: id}] = Ash.read!(resource, tenant: "selected")
+    assert id == Decimal.new("1")
+  end
+
   test "bulk upsert under org1 with an org2-colliding PK creates a NEW org1 row, never hijacks org2" do
     # Victim: an org2 row PK "shared" (seeded FIRST, independently — the fabricated attacker below
     # never reuses this loaded record).

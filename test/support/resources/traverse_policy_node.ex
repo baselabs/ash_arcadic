@@ -20,6 +20,7 @@ defmodule AshArcadic.Test.TraversePolicyNode do
     attribute :id, :string, primary_key?: true, allow_nil?: false, public?: true
     attribute :org_id, :string, public?: true
     attribute :name, :string, public?: true
+    attribute :amount, :decimal, public?: true
     attribute :visible, :boolean, public?: true, default: true
 
     # Gates the stricter `:strict` read action only (default true → transparent to primary reads).
@@ -69,6 +70,10 @@ defmodule AshArcadic.Test.TraversePolicyNode do
 
   aggregates do
     count :descendant_count, :descendants
+    min :descendant_min, :descendants, :amount, default: Decimal.new(0)
+    max :descendant_max, :descendants, :amount
+    sum :descendant_sum, :descendants, :amount
+    avg :descendant_avg, :descendants, :amount
   end
 
   policies do
@@ -90,7 +95,7 @@ defmodule AshArcadic.Test.TraversePolicyNode do
   end
 
   actions do
-    default_accept [:id, :org_id, :name, :visible, :strict_ok]
+    default_accept [:id, :amount, :org_id, :name, :visible, :strict_ok]
     defaults [:read, :create, :update, :destroy]
 
     read :strict do
