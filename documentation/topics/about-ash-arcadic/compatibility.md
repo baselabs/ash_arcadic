@@ -24,9 +24,9 @@ Erlang/OTP, and ArcadeDB rows also identify the tested versions.
 | `simple_sat` | `~> 0.1` | 0.1.0 declared, 0.1.1 through the minimum Ash release | Provides the SAT solver for Ash policy authorization. |
 | `igniter` (optional) | `~> 0.8` | 0.8.0 | Runs the installer in projects that use Igniter. |
 | `protobuf` (optional for Arcadic 4 gRPC) | `~> 0.17.1` | 0.17.1 | Provides the gRPC message codec. Add it to the host application's dependencies when using the transport. |
-| `replicant` (optional) | `>= 1.6.0 and < 3.0.0-0` | 1.6.0 | Supplies the PostgreSQL replication stream. The minimum release and the locked release both require Elixir `~> 1.20.3`. |
+| `replicant` (optional) | `>= 4.0.0 and < 5.0.0-0` | 4.0.0 | Supplies the PostgreSQL replication stream. Replicant 4.0.0 requires Elixir `~> 1.20.3`. |
 | `db_connection` (optional) | `>= 2.10.3 and < 3.0.0-0` | 2.10.3 | Constrains resolution when present, including through Replicant's Postgrex dependency. [GHSA-gmmq-fw75-wq46](https://github.com/advisories/GHSA-gmmq-fw75-wq46) |
-| PostgreSQL (with Replicant 2) | 15 through 19 | 15 | Replicant checks the source server version before starting replication. |
+| PostgreSQL (with Replicant) | 15 through 19 | 15 | Replicant checks the source server version before starting replication. |
 
 See the [CDC guide](../replication/cdc.md) for optional dependency setup and the
 [upgrade guide](../../how-to/upgrading.md) for migration steps.

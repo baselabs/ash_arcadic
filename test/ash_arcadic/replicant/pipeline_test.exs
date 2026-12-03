@@ -23,6 +23,7 @@ if Code.ensure_loaded?(Replicant.Sink) do
 
     alias AshArcadic.Replicant.Error
     alias AshArcadic.Replicant.Pipeline
+    alias Replicant.Error, as: ReplicantError
 
     defmodule StubCheckpoint do
       @moduledoc false
@@ -188,6 +189,13 @@ if Code.ensure_loaded?(Replicant.Sink) do
     end
 
     describe "start_link/1 — the Replicant.start_link/1 result passes through unchanged" do
+      test "a non-keyword connection list is rejected before connecting" do
+        opts = Keyword.update!(@base_opts, :connection, &[:malformed | &1])
+
+        assert {:error, %ReplicantError{reason: :config_invalid, shape: "option=connection"}} =
+                 Pipeline.start_link(opts ++ [sink: ValidSink])
+      end
+
       test "an error tuple reaches the host as {:error, reason} (no swallow, no raise)" do
         # A structurally-present but INVALID publication: Replicant.Config rejects it
         # deterministically before starting any process, after this module's own

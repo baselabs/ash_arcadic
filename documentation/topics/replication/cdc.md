@@ -61,6 +61,7 @@ Register each mirror in an Ash domain. Define a resource with
 the mirrors' database. Define the sink with `AshArcadic.ReplicantSink`
 using `domains:`, `checkpoint_resource:`, and `slot_name:`. Add
 `AshArcadic.Replicant.Pipeline` to the application's supervision tree.
+Supply a nonempty keyword list of Postgrex options as `connection:`.
 
 ```elixir
 children = [

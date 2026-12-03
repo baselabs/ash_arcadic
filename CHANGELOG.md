@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [Migrate scalar decimals](documentation/how-to/upgrading.md#migrate-scalar-decimals).
 - Backfill checks for scalar decimal collisions across covered unique indexes
   before writing, including when an index spans several tenant scopes.
+- **Breaking:** The optional CDC sink requires Replicant 4.x. Update the host's
+  direct `replicant` dependency and review its start options.
+  [Upgrade CDC hosts](documentation/how-to/upgrading.md#cdc-hosts).
 
 ### Security
 

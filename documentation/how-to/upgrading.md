@@ -91,6 +91,19 @@ For each edge change, declare the edge and the destination argument named
 by `to:` on the action. See [Write edges](../topics/resources/relationships.md#write-edges)
 for how edge changes read that argument.
 
+## CDC hosts
+
+Update the application's direct `replicant` dependency to the range in
+[Compatibility](../topics/about-ash-arcadic/compatibility.md). Use the
+[connection options form](../topics/replication/cdc.md#start-replication)
+when starting the pipeline. Keep the existing slot and checkpoint to resume
+replication.
+
+If the application calls `Replicant.start_link/1` directly or subscribes to
+Replicant connection events, follow Replicant's
+[upgrade guide](https://hexdocs.pm/replicant/4.0.0/upgrade.html) for start option
+and backpressure alert changes.
+
 ## Hybrid full-text index declarations
 
 If a hybrid arm names a standalone property, declare a `full_text_index`
