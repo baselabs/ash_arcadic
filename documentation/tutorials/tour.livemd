@@ -11,9 +11,9 @@ SPDX-License-Identifier: MIT
 ```elixir
 Mix.install(
   [
-    {:ash_arcadic, "~> 4.1"},
+    {:ash_arcadic, "~> 5.0"},
     # Replicant is needed for the CDC mirror section.
-    {:replicant, ">= 1.6.0 and < 3.0.0-0"}
+    {:replicant, ">= 4.0.0 and < 5.0.0-0"}
   ],
   config: [ash: [default_string_length_count: :codepoints]]
 )
