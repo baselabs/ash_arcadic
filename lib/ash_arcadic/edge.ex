@@ -13,6 +13,9 @@ defmodule AshArcadic.Edge do
   `CREATE` (parallel edges without an identity).
   """
 
+  alias Ash.Resource.Info, as: ResourceInfo
+  alias AshArcadic.Changes.{CreateEdge, DestroyEdge}
+
   defstruct [
     :name,
     :label,
@@ -37,9 +40,9 @@ defmodule AshArcadic.Edge do
 
   @doc false
   def actions(resource, name) do
-    for action <- Ash.Resource.Info.actions(resource),
-        %{change: {change, opts}} <- Ash.Resource.Info.action_changes(resource, action),
-        change in [AshArcadic.Changes.CreateEdge, AshArcadic.Changes.DestroyEdge],
+    for action <- ResourceInfo.actions(resource),
+        %{change: {change, opts}} <- ResourceInfo.action_changes(resource, action),
+        change in [CreateEdge, DestroyEdge],
         opts[:edge] == name do
       {change, action}
     end

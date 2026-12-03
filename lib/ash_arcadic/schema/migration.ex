@@ -47,21 +47,23 @@ defmodule AshArcadic.Schema.Migration do
     with {:ok, rows} <- Schema.types(conn) do
       types = MapSet.new(rows, & &1["name"])
 
-      each(fields, fn {label, name} ->
-        if MapSet.member?(types, label) do
-          field = quoted(name)
-
-          statement =
-            "SELECT #{field} AS stored FROM #{quoted(label)} WHERE #{field} IS NOT NULL " <>
-              "ORDER BY @rid SKIP :offset LIMIT :limit"
-
-          verify_decimal_page(conn, statement, 0)
-        else
-          :ok
-        end
-      end)
+      each(fields, &require_ordered_decimal(conn, types, &1))
     end
     |> redact()
+  end
+
+  defp require_ordered_decimal(conn, types, {label, name}) do
+    if MapSet.member?(types, label) do
+      field = quoted(name)
+
+      statement =
+        "SELECT #{field} AS stored FROM #{quoted(label)} WHERE #{field} IS NOT NULL " <>
+          "ORDER BY @rid SKIP :offset LIMIT :limit"
+
+      verify_decimal_page(conn, statement, 0)
+    else
+      :ok
+    end
   end
 
   defp verify_decimal_page(conn, statement, offset) do

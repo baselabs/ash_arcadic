@@ -70,9 +70,11 @@ defmodule AshArcadic.CastTest do
   end
 
   test "decimal keys compare exactly across signs, scales and exponent widths" do
+    coefficients = [0, 1, 10, 123, 1230, 12_301, 900_719_925_474_099_201, 10 ** 50 + 1]
+
     samples =
       for sign <- [1, -1],
-          coef <- [0, 1, 10, 123, 1230, 12301, 9_007_199_254_740_992_01, 10 ** 50 + 1],
+          coef <- coefficients,
           exp <- [-100, -99, -10, -9, 0, 1, 9, 10, 99, 100] do
         Decimal.new(sign, coef, exp)
       end

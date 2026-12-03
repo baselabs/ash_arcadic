@@ -186,15 +186,16 @@ defmodule AshArcadic.StoredValueBackfill do
         nil -> nil
       end
 
-    case List.wrap(declared) ++ specs do
-      [spec | _] = types ->
-        if Enum.all?(types, fn {type, constraints} -> Cast.decimal_storage?(type, constraints) end),
-           do: {:ok, spec},
-           else: :error
+    select_decimal_spec(List.wrap(declared) ++ specs)
+  end
 
-      [] ->
-        :error
-    end
+  defp select_decimal_spec([]), do: :error
+
+  defp select_decimal_spec([spec | _] = types) do
+    decimal? =
+      Enum.all?(types, fn {type, constraints} -> Cast.decimal_storage?(type, constraints) end)
+
+    if decimal?, do: {:ok, spec}, else: :error
   end
 
   defp select_fields([_ | _] = fields, lookup) do
@@ -202,11 +203,13 @@ defmodule AshArcadic.StoredValueBackfill do
     |> Enum.uniq()
     |> Enum.with_index()
     |> Enum.reduce_while({:ok, []}, fn {field, index}, {:ok, acc} ->
-      with {:ok, prop, spec} <- lookup.(field) do
-        attribute = {field, Identifier.validate!(prop), "value#{index}", spec}
-        {:cont, {:ok, [attribute | acc]}}
-      else
-        _ -> {:halt, {:error, :invalid_attribute}}
+      case lookup.(field) do
+        {:ok, prop, spec} ->
+          attribute = {field, Identifier.validate!(prop), "value#{index}", spec}
+          {:cont, {:ok, [attribute | acc]}}
+
+        _ ->
+          {:halt, {:error, :invalid_attribute}}
       end
     end)
   rescue
@@ -257,29 +260,27 @@ defmodule AshArcadic.StoredValueBackfill do
 
   defp preflight_unique_indexes(conn, label, attributes, batch_size) do
     decimals = for {_, prop, _, spec} <- attributes, decimal_spec?(spec), do: prop
+    preflight_decimal_indexes(conn, label, decimals, batch_size)
+  end
 
-    if decimals == [] do
-      :ok
-    else
-      case Schema.indexes(conn, type: label) do
-        {:ok, indexes} when is_list(indexes) ->
-          Enum.reduce_while(indexes, :ok, fn index, :ok ->
-            case preflight_index(conn, label, index, decimals, batch_size) do
-              :ok -> {:cont, :ok}
-              {:error, _} = error -> {:halt, error}
-            end
-          end)
+  defp preflight_decimal_indexes(_conn, _label, [], _batch_size), do: :ok
 
-        {:ok, _} ->
-          {:error, :invalid_response}
+  defp preflight_decimal_indexes(conn, label, decimals, batch_size) do
+    case Schema.indexes(conn, type: label) do
+      {:ok, indexes} when is_list(indexes) ->
+        Enum.reduce_while(indexes, :ok, fn index, :ok ->
+          preflight_index_step(conn, label, index, decimals, batch_size)
+        end)
 
-        {:error, _} ->
-          {:error, :read_failed}
-      end
+      {:ok, _} ->
+        {:error, :invalid_response}
+
+      {:error, _} ->
+        {:error, :read_failed}
     end
   end
 
-  defp preflight_index(conn, label, index, decimals, batch_size) do
+  defp preflight_index_step(conn, label, index, decimals, batch_size) do
     with %{
            "typeName" => ^label,
            "name" => name,
@@ -301,9 +302,13 @@ defmodule AshArcadic.StoredValueBackfill do
       # Read the native index entries to include every bucket and honor the
       # index's null policy without using the write route's tenant/edge filters.
       statement = "SELECT key AS indexed_key FROM INDEX:`#{name}` SKIP :offset LIMIT :limit"
-      check_index_keys(conn, statement, members, batch_size)
+
+      case check_index_keys(conn, statement, members, batch_size) do
+        :ok -> {:cont, :ok}
+        {:error, _} = error -> {:halt, error}
+      end
     else
-      _ -> :ok
+      _ -> {:cont, :ok}
     end
   end
 
@@ -339,37 +344,31 @@ defmodule AshArcadic.StoredValueBackfill do
 
   defp index_key_input(conn, statement, members, batch_size, secret, offset) do
     fn
-      :close ->
-        :ok
+      :close -> :ok
+      :read -> read_index_key_page(conn, statement, members, batch_size, secret, offset)
+    end
+  end
 
-      :read ->
-        params = %{"offset" => offset, "limit" => batch_size}
+  defp read_index_key_page(conn, statement, members, batch_size, secret, offset) do
+    params = %{"offset" => offset, "limit" => batch_size}
 
-        case Arcadic.query(conn, statement, params, language: "sql") do
-          {:ok, []} ->
-            :end_of_input
+    case Arcadic.query(conn, statement, params, language: "sql") do
+      {:ok, []} ->
+        :end_of_input
 
-          {:ok, rows} when is_list(rows) and length(rows) <= batch_size ->
-            with {:ok, keys} <- index_key_digests(rows, members, secret) do
-              next =
-                index_key_input(
-                  conn,
-                  statement,
-                  members,
-                  batch_size,
-                  secret,
-                  offset + length(rows)
-                )
+      {:ok, rows} when is_list(rows) and length(rows) <= batch_size ->
+        with {:ok, keys} <- index_key_digests(rows, members, secret) do
+          next =
+            index_key_input(conn, statement, members, batch_size, secret, offset + length(rows))
 
-              {keys, next}
-            end
-
-          {:ok, _} ->
-            {:error, :invalid_response}
-
-          {:error, _} ->
-            {:error, :read_failed}
+          {keys, next}
         end
+
+      {:ok, _} ->
+        {:error, :invalid_response}
+
+      {:error, _} ->
+        {:error, :read_failed}
     end
   end
 
@@ -377,18 +376,22 @@ defmodule AshArcadic.StoredValueBackfill do
     Enum.reduce_while(rows, {:ok, []}, fn row, {:ok, keys} ->
       case prospective_index_key(row["indexed_key"], members) do
         {:ok, key} ->
-          # An all-null tuple can repeat even in an ArcadeDB unique index.
-          if Enum.all?(key, &is_nil/1) do
-            {:cont, {:ok, keys}}
-          else
-            digest = :crypto.mac(:hmac, :sha256, secret, :erlang.term_to_binary(key))
-            {:cont, {:ok, [digest | keys]}}
-          end
+          {:cont, {:ok, prepend_index_key_digest(key, keys, secret)}}
 
         {:error, _} = error ->
           {:halt, error}
       end
     end)
+  end
+
+  defp prepend_index_key_digest(key, keys, secret) do
+    # An all-null tuple can repeat even in an ArcadeDB unique index.
+    if Enum.all?(key, &is_nil/1) do
+      keys
+    else
+      digest = :crypto.mac(:hmac, :sha256, secret, :erlang.term_to_binary(key))
+      [digest | keys]
+    end
   end
 
   defp index_key_output(previous) do
@@ -647,9 +650,8 @@ defmodule AshArcadic.StoredValueBackfill do
   def convert(current, spec, {:legacy, before}) do
     cond do
       decimal_spec?(spec) ->
-        with {:ok, value} <- OrderedDecimal.decode_legacy(before) do
-          convert(current, spec, {:ok, before, value})
-        else
+        case OrderedDecimal.decode_legacy(before) do
+          {:ok, value} -> convert(current, spec, {:ok, before, value})
           :error -> {:error, :invalid_value}
         end
 

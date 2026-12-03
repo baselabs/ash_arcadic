@@ -6,6 +6,7 @@ defmodule AshArcadic.Query.ToCypherTest do
   use ExUnit.Case, async: true
 
   require Ash.Query
+  alias Ash.Resource.Info
   alias AshArcadic.Query
 
   defmodule DecimalAlias do
@@ -97,7 +98,7 @@ defmodule AshArcadic.Query.ToCypherTest do
   end
 
   test "decimal predicates and order use the physical property alias" do
-    attr = Ash.Resource.Info.attribute(DecimalAlias, :amount)
+    attr = Info.attribute(DecimalAlias, :amount)
     ref = %Ash.Query.Ref{attribute: attr}
     value = Decimal.new("1.00")
     filter = %Ash.Query.Operator.GreaterThan{left: ref, right: value}
