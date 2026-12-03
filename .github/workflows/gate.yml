@@ -163,6 +163,9 @@ jobs:
         run: cat _build/edit-gate/package >> "$GITHUB_OUTPUT"
 
       - name: Check consumer install snippets
+        env:
+          # Mix commands run serially. Remove when Elixir ships the build-lock port reuse fix.
+          MIX_OS_CONCURRENCY_LOCK: "0"
         run: |
           elixir scripts/check_install_snippets.exs
           elixir scripts/check_install_snippets_test.exs

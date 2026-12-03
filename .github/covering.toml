@@ -6,7 +6,7 @@
 # `gate` entry equals one of that job's `run` steps. ci.yml and quick.yml both call gate.yml, so
 # a branch's covering run and qualification check the same things.
 
-setup = ["actions/checkout", "erlef/setup-beam"]
+setup = ["actions/checkout"]
 
 gate = [
   "python3 scripts/covering_parity.py check",
@@ -75,10 +75,10 @@ fi
 notebooks=$(jq -Rsc 'split("\n")[:-1]' "$work/shipped")
 printf 'hex-version=%s\nnotebooks=%s\n' "$hex_version" "$notebooks" > _build/edit-gate/package
 ''', env = { MIX_OS_CONCURRENCY_LOCK = "0" } },
-  '''
+  { run = '''
 elixir scripts/check_install_snippets.exs
 elixir scripts/check_install_snippets_test.exs
-''',
+''', env = { MIX_OS_CONCURRENCY_LOCK = "0" } },
 ]
 
 [[ci_only]]
@@ -90,6 +90,11 @@ reason = "Installs an Ubuntu system package on a hosted runner if its system Pyt
 job = "gate/edit"
 step = "Export the toolchain and image"
 reason = "Hands the checked toolchain and ArcadeDB image to later jobs as outputs; it checks nothing."
+
+[[ci_only]]
+job = "gate/edit"
+step = "Set up BEAM and Hex"
+reason = "Installs the exact Elixir, Erlang/OTP and Hex client on the runner; a workstation uses its own install."
 
 [[ci_only]]
 job = "gate/edit"
